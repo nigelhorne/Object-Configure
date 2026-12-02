@@ -52,6 +52,18 @@ Revision history for Object::Configure - Runtime Configuration for an Object
 	  config_file now always says "Permission denied" (in your locale).
 	  It used to show whatever $! happened to hold beforehand, which
 	  could be an unrelated error or nothing at all.
+	- configure() no longer crashes ("Can't use string as a HASH ref")
+	  when a config file is found but no installed parser can read it,
+	  for example a YAML-style .conf without YAML::XS.  The file is now
+	  skipped with "Warning: Can't load configuration from FILE: no
+	  settings could be read", and your other values are kept.  Hot
+	  reload of such a file leaves the object unchanged.
+	- A logger that dies while logging "Configuration reloaded" no
+	  longer makes reload_config() report the reload as failed; the
+	  new settings were already applied.
+	- config_dirs => [] (an empty list) now croaks for a missing
+	  config_file, as leaving config_dirs out does, instead of silently
+	  loading nothing.
 
 	[ Changes ]
 	- logger => 'NULL', a logger object or a coderef now always wins,

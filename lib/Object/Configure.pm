@@ -436,7 +436,8 @@ config files and environment variables.  Recognized special keys:
 =item * C<config_file> (string, optional) -- path to the primary YAML/JSON/conf file.
 
 =item * C<config_dirs> (arrayref of strings, optional) -- additional directories to
-search when C<config_file> is a bare filename with no directory component.
+search when C<config_file> is a bare filename with no directory component.  A
+directory that cannot be searched is skipped.  An empty list counts as none.
 
 =item * C<logger> (various, optional) -- see L</Logging>.
 
@@ -485,7 +486,7 @@ C<config_file> contains a C<..> segment (e.g., C<../../etc/passwd>).  The
 C<config_file> argument must always be a developer-controlled path.
 
 =item * C<CLASS: FILE: OS-ERROR> --
-C<config_file> is not readable and no C<config_dirs> were supplied.  OS-ERROR is
+C<config_file> is not readable and no C<config_dirs> (or an empty list) were supplied.  OS-ERROR is
 the locale's text for C<ENOENT> when the file does not exist, and for C<EACCES>
 when it exists but cannot be read.  Check the path and permissions, or add
 C<config_dirs>.
@@ -493,6 +494,13 @@ C<config_dirs>.
 =item * C<Warning: Can't load configuration from FILE: DETAIL> --
 L<Config::Abstraction> rejected the file (typically a YAML/JSON syntax error).
 This is a warning, not fatal; C<configure()> continues with an empty config.
+
+=item * C<Warning: Can't load configuration from FILE: no settings could be read (is a parser for this format installed?)> --
+the file was found but nothing could read it, typically because the optional
+parser L<Config::Abstraction> needs for its format is not installed (for
+example L<YAML::XS> for C<.yml>, or L<Config::IniFiles> for an INI-style
+C<.conf>).  Also a warning; that file's settings are skipped and the caller's
+values are kept.
 
 =item * C<Object::Configure: config_path contains path traversal sequences: PATH> --
 An environment variable set a C<config_path> value containing C<..>.
@@ -666,7 +674,9 @@ sub configure {
 		# bits on a file that exists and sets no errno, so the message used to
 		# show whatever stale $! happened to hold.  Name the cause ourselves:
 		# -e sets ENOENT for a missing file; an existing one is EACCES.
-		if(!$config_dirs && !-r $config_file) {
+		# An empty config_dirs searches nowhere, so it counts as none: without
+		# this, config_dirs => [] silently loaded nothing instead of croaking
+		if(!($config_dirs && @{$config_dirs}) && !-r $config_file) {
 			$! = POSIX::EACCES() if -e $config_file;
 			croak("$original_class: ", $config_file, ": $!");
 		}
@@ -742,16 +752,15 @@ sub configure {
 				env_prefix  => "${section_name}__"
 			);
 
-			if($config) {
-				my $this_config = $config->merge_defaults(
-					defaults => {},
-					section  => $section_name,
-					merge    => 1,
-					deep     => 1
-				);
+			if(!$config) {
+				carp("Warning: Can't load configuration from $cfg_file: $@") if $@;
+			} elsif(my $this_config = _section_settings($config, $section_name, {})) {
 				$merged_params = _deep_merge($merged_params, $this_config);
-			} elsif($@) {
-				carp("Warning: Can't load configuration from $cfg_file: $@");
+			} else {
+				# The file was found but nothing could read it (typically the parser
+				# for its format is not installed).  Merging the non-hash result used
+				# to replace every setting, and then crash; warn and keep going.
+				carp("Warning: Can't load configuration from $cfg_file: no settings could be read (is a parser for this format installed?)");
 			}
 		}
 
@@ -768,22 +777,14 @@ sub configure {
 
 			my $ancestor_env_config = Config::Abstraction->new(env_prefix => "${section_name}__");
 			if($ancestor_env_config) {
-				my $ancestor_config = $ancestor_env_config->merge_defaults(
-					defaults => {},
-					section  => $section_name,
-					merge    => 1,
-					deep     => 1
-				);
-				$merged_config = _deep_merge($merged_config, $ancestor_config);
+				if(my $ancestor_config = _section_settings($ancestor_env_config, $section_name, {})) {
+					$merged_config = _deep_merge($merged_config, $ancestor_config);
+				}
 			}
 		}
 
-		$params = $config->merge_defaults(
-			defaults => $params,
-			section  => $class,
-			merge    => 1,
-			deep     => 1
-		);
+		# Keep the caller's values if nothing usable came back
+		$params = _section_settings($config, $class, $params) // $params;
 
 		$params = _deep_merge($merged_config, $params);
 
@@ -1210,6 +1211,9 @@ not counted.
 
 =item * Updates non-private keys (those not starting with C<_>) in-place on
 each live object.
+
+=item * Logs C<Configuration reloaded for CLASS> through the object's logger,
+best effort: if the logger dies, the reload still counts as a success.
 
 =item * Prunes dead weak references from C<%_object_registry>.
 
@@ -1811,14 +1815,10 @@ sub _reload_object_config {
 		env_prefix  => "${class}__"
 	);
 
-	if($config) {
-		my $new_params = $config->merge_defaults(
-			defaults => {},
-			section  => $class,
-			merge    => 1,
-			deep     => 1
-		);
+	# A non-hash result means nothing could be read: leave the object alone
+	my $new_params = $config ? _section_settings($config, $class, {}) : undef;
 
+	if($new_params) {
 		foreach my $key (keys %$new_params) {
 			next if $key =~ /^_/;
 
@@ -1841,12 +1841,38 @@ sub _reload_object_config {
 
 		$obj->_on_config_reload($new_params) if $obj->can('_on_config_reload');
 
-		$obj->{logger}->info("Configuration reloaded for $original_class")
-			if $obj->{logger} && $obj->{logger}->can('info');
+		# Best effort: the new settings are already in place, so a broken log
+		# sink must not turn a successful reload into a reported failure
+		if($obj->{logger} && $obj->{logger}->can('info')) {
+			local $@;
+			eval { $obj->{logger}->info("Configuration reloaded for $original_class"); 1 };
+		}
 	}
 
-	# Success means the file parsed; the failure cases above returned false already
-	return $config ? 1 : 0;
+	# Success means usable settings were read; every failure above returned false
+	return $new_params ? 1 : 0;
+}
+
+# Purpose:   Ask Config::Abstraction for one section's settings, and insist on a
+#            hashref.  Shared by every configure()/reload path so none of them
+#            can merge a bad result: with no parser for a file's format,
+#            Config::Abstraction 0.43 returns '' and _deep_merge, which returns a
+#            non-hash overlay unchanged, would replace every setting with it.
+# Entry:     $config is a Config::Abstraction object; $section is the class name
+#            in section form (My__Class); $defaults is a hashref (may be {}).
+# Exit:      Returns the settings hashref, or undef for any non-hash result.
+# Side:      None beyond Config::Abstraction's own (it may read %ENV).
+sub _section_settings {
+	my ($config, $section, $defaults) = @_;
+
+	my $settings = $config->merge_defaults(
+		defaults => $defaults,
+		section  => $section,
+		merge    => 1,
+		deep     => 1
+	);
+
+	return (ref($settings) eq 'HASH') ? $settings : undef;
 }
 
 # Purpose:   Replace the logger on an already-constructed object with one
@@ -1965,6 +1991,13 @@ you call C<disable_hot_reload()> and C<enable_hot_reload()> again.
 inode.  An edit that keeps all three the same (same size, within the same
 second, rewritten in place) is not detected.  Content hashing would close this
 gap at the cost of reading every file on every poll.
+
+=item * B<File formats depend on optional parsers.>  L<Config::Abstraction>
+loads the parser for each format only if it is installed.  Without one, a file
+in that format is skipped with a warning (see L</configure($class, \%params)>);
+nothing crashes, but its settings are not applied.  Install L<YAML::XS> for
+YAML files.  (With L<Config::Abstraction> 0.43, C<.json> files are also misread
+when L<YAML::XS> is missing.)
 
 =item * B<Messages are English only.>  Error and warning texts are fixed strings;
 there is no i18n layer.  Callers matching on them should match the stable prefix

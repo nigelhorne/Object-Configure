@@ -376,7 +376,8 @@ ready to pass to `bless`.  This is the core function; call it at the start of yo
 
     - `config_file` (string, optional) -- path to the primary YAML/JSON/conf file.
     - `config_dirs` (arrayref of strings, optional) -- additional directories to
-    search when `config_file` is a bare filename with no directory component.
+    search when `config_file` is a bare filename with no directory component.  A
+    directory that cannot be searched is skipped.  An empty list counts as none.
     - `logger` (various, optional) -- see ["Logging"](#logging).
     - `carp_on_warn` (boolean, optional, default 0) -- if true, the logger uses
     `Carp::carp` instead of `warn`.
@@ -407,13 +408,19 @@ digit as the first character of a `::`-component, a newline, or a semicolon).
 `config_file` contains a `..` segment (e.g., `../../etc/passwd`).  The
 `config_file` argument must always be a developer-controlled path.
 - `CLASS: FILE: OS-ERROR` --
-`config_file` is not readable and no `config_dirs` were supplied.  OS-ERROR is
+`config_file` is not readable and no `config_dirs` (or an empty list) were supplied.  OS-ERROR is
 the locale's text for `ENOENT` when the file does not exist, and for `EACCES`
 when it exists but cannot be read.  Check the path and permissions, or add
 `config_dirs`.
 - `Warning: Can't load configuration from FILE: DETAIL` --
 [Config::Abstraction](https://metacpan.org/pod/Config%3A%3AAbstraction) rejected the file (typically a YAML/JSON syntax error).
 This is a warning, not fatal; `configure()` continues with an empty config.
+- `Warning: Can't load configuration from FILE: no settings could be read (is a parser for this format installed?)` --
+the file was found but nothing could read it, typically because the optional
+parser [Config::Abstraction](https://metacpan.org/pod/Config%3A%3AAbstraction) needs for its format is not installed (for
+example [YAML::XS](https://metacpan.org/pod/YAML%3A%3AXS) for `.yml`, or [Config::IniFiles](https://metacpan.org/pod/Config%3A%3AIniFiles) for an INI-style
+`.conf`).  Also a warning; that file's settings are skipped and the caller's
+values are kept.
 - `Object::Configure: config_path contains path traversal sequences: PATH` --
 An environment variable set a `config_path` value containing `..`.
 - `Object::Configure: configure: params must be a hash reference` --
@@ -742,6 +749,8 @@ not counted.
 - Reads config files from disk for each registered object.
 - Updates non-private keys (those not starting with `_`) in-place on
 each live object.
+- Logs `Configuration reloaded for CLASS` through the object's logger,
+best effort: if the logger dies, the reload still counts as a success.
 - Prunes dead weak references from `%_object_registry`.
 - Emits a `carp` warning (not a croak) if reload fails for any individual
 object; other objects are still processed.
@@ -1018,6 +1027,12 @@ you call `disable_hot_reload()` and `enable_hot_reload()` again.
 inode.  An edit that keeps all three the same (same size, within the same
 second, rewritten in place) is not detected.  Content hashing would close this
 gap at the cost of reading every file on every poll.
+- **File formats depend on optional parsers.**  [Config::Abstraction](https://metacpan.org/pod/Config%3A%3AAbstraction)
+loads the parser for each format only if it is installed.  Without one, a file
+in that format is skipped with a warning (see ["configure($class, \\%params)"](#configure-class-params));
+nothing crashes, but its settings are not applied.  Install [YAML::XS](https://metacpan.org/pod/YAML%3A%3AXS) for
+YAML files.  (With [Config::Abstraction](https://metacpan.org/pod/Config%3A%3AAbstraction) 0.43, `.json` files are also misread
+when [YAML::XS](https://metacpan.org/pod/YAML%3A%3AXS) is missing.)
 - **Messages are English only.**  Error and warning texts are fixed strings;
 there is no i18n layer.  Callers matching on them should match the stable prefix
 (for example `path traversal` or `must be a hash reference`).
