@@ -860,7 +860,10 @@ for the full list.
 
 =head3 Returns
 
-A blessed object of type C<$class>.
+A blessed object of type C<$class>, or whatever C<$class-E<gt>new(...)>
+returned if it was not a blessed reference (for example C<undef> from a
+constructor that signals failure that way).  Such a value is returned as-is
+and is never registered for hot reload.
 
 B<Note:> The returned object's hash will contain a C<class> key holding the class name.
 This is intentional -- it is left in the hash as a debugging aid so you can always
@@ -874,8 +877,9 @@ see which class an object came from.  Do not depend on its absence.
 
 =item * Calls C<$class-E<gt>new(\%merged_params)>.
 
-=item * If the config produced a C<_config_file>, calls C<register_object($class, $obj)>
-so the object participates in hot reload.
+=item * If the config produced a C<_config_file> and C<new()> returned a blessed
+object, calls C<register_object($class, $obj)> so the object participates in hot
+reload.
 
 =back
 
@@ -921,7 +925,8 @@ message about the missing class is given instead.)
 =head4 Output
 
     type        => 'object',
-    description => 'Blessed instance of $class, with class key present in hash',
+    description => 'Blessed instance of $class, with class key present in hash; '
+                 . 'otherwise the non-blessed value new() returned, unregistered',
     notes       => 'class key intentionally left in hash as a debugging aid',
 
 =cut
@@ -942,7 +947,10 @@ sub instantiate
 
 	my $obj = $class->new($params);
 
-	register_object($class, $obj) if $params->{_config_file};
+	# A constructor may signal failure by returning undef (or return an
+	# unblessed ref); hand that back rather than dying in register_object()
+	# with an internal usage message that hides the real failure
+	register_object($class, $obj) if $params->{_config_file} && blessed($obj);
 
 	return $obj;
 }
@@ -2059,9 +2067,10 @@ there is no i18n layer.  Callers matching on them should match the stable prefix
         exists config in H:
             config = configure(params.class, params)
             result = params.class.new(config)
-            blessed(result) = params.class
-            (config._config_file != empty =>
+            (config._config_file != empty AND blessed(result) != empty =>
                 result in _object_registry(params.class))
+            (blessed(result) = empty =>
+                result NOT in _object_registry(params.class))
 
 =head2 enable_hot_reload
 

@@ -52,6 +52,7 @@ WriteMakefile(
 		'Test::DescribeMe' => 0,
 		'Test::Exception' => 0,
 		'Test::Mockingbird' => 0.10,
+		'Test::Mockingbird::TimeTravel' => 0,	# ships with Test::Mockingbird (since 0.08)
 		'Test::More' => 0,
 		'Test::Most' => 0,
 		'Test::Needs' => 0,
@@ -67,6 +68,7 @@ WriteMakefile(
 			test => {
 				recommends => {
 					'Test::Memory::Cycle' => 0,	# t/function.t skips without it
+					'BSD::Resource' => 0,	# t/edge_cases.t skips the EMFILE subtest without it
 					'Test::Permissions' => 0,	# t/edge_cases.t skips one subtest without it
 				},
 			},

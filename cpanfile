@@ -29,6 +29,7 @@ on 'test' => sub {
 	requires 'Test::DescribeMe';
 	requires 'Test::Exception';
 	requires 'Test::Mockingbird', '0.10';
+	requires 'Test::Mockingbird::TimeTravel';   # ships with Test::Mockingbird (since 0.08)
 	requires 'Test::More';
 	requires 'Test::Most';
 	requires 'Test::Needs';
@@ -36,6 +37,7 @@ on 'test' => sub {
 	requires 'Test::Returns';
 	requires 'Test::Without::Module';
 	requires 'YAML::XS';
+	recommends 'BSD::Resource';   # t/edge_cases.t skips the EMFILE subtest without it
 	recommends 'Test::Memory::Cycle';   # t/function.t skips without it
 	recommends 'Test::Permissions';   # t/edge_cases.t skips one subtest without it
 };

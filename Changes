@@ -2,6 +2,13 @@ Revision history for Object::Configure - Runtime Configuration for an Object
 
 0.27
 	[ Bug Fixes ]
+	- instantiate() no longer dies with the internal message
+	  "register_object: Usage ($class, $obj)" (or "$obj must be a
+	  blessed reference") when the class's new() returns undef or an
+	  unblessed reference and a config file was loaded.  The value
+	  new() returned is now passed back to you unregistered, so a
+	  constructor that signals failure by returning undef can be
+	  checked as usual.
 	- configure() no longer modifies the hash you pass it.  When a
 	  config file was loaded, coderefs and arrayref loggers were
 	  deleted from your args hash and never put back, so code that

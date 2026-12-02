@@ -526,7 +526,10 @@ Takes a flat hash (not a hashref).  Recognized keys:
 
 #### Returns
 
-A blessed object of type `$class`.
+A blessed object of type `$class`, or whatever `$class->new(...)`
+returned if it was not a blessed reference (for example `undef` from a
+constructor that signals failure that way).  Such a value is returned as-is
+and is never registered for hot reload.
 
 **Note:** The returned object's hash will contain a `class` key holding the class name.
 This is intentional -- it is left in the hash as a debugging aid so you can always
@@ -536,8 +539,9 @@ see which class an object came from.  Do not depend on its absence.
 
 - Calls `configure($class, \%params)` -- see its side effects.
 - Calls `$class->new(\%merged_params)`.
-- If the config produced a `_config_file`, calls `register_object($class, $obj)`
-so the object participates in hot reload.
+- If the config produced a `_config_file` and `new()` returned a blessed
+object, calls `register_object($class, $obj)` so the object participates in hot
+reload.
 
 #### Error Messages
 
@@ -581,7 +585,8 @@ schema => {
 
 ```perl
 type        => 'object',
-description => 'Blessed instance of $class, with class key present in hash',
+description => 'Blessed instance of $class, with class key present in hash; '
+             . 'otherwise the non-blessed value new() returned, unregistered',
 notes       => 'class key intentionally left in hash as a debugging aid',
 ```
 
@@ -1094,9 +1099,10 @@ forall result in O:
     exists config in H:
         config = configure(params.class, params)
         result = params.class.new(config)
-        blessed(result) = params.class
-        (config._config_file != empty =>
+        (config._config_file != empty AND blessed(result) != empty =>
             result in _object_registry(params.class))
+        (blessed(result) = empty =>
+            result NOT in _object_registry(params.class))
 ```
 
 ### Enable\_Hot\_Reload
