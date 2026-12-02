@@ -58,6 +58,7 @@ sub create_test_config {
 	my ($dir, $filename, $content) = @_;
 	my $path = File::Spec->catfile($dir, $filename);
 	open my $fh, '>', $path or die "Cannot write $path: $!";
+	binmode($fh);	# no \r\n on Windows, so sizes are exact (see the size-limit tests)
 	print $fh $content;
 	close $fh;
 	return $path;
@@ -1327,6 +1328,8 @@ subtest 'Security: traversal guard is exact (no false negatives or positives)' =
 # "$(...)" command substitution.  Must load normally and must not be passed
 # through a shell (the canary file must not appear).
 subtest 'Filesystem: shell metacharacters and newline in config_file name' => sub {
+	# Win32 file names cannot contain a newline (or several of the others)
+	plan skip_all => 'Newline is not allowed in Windows file names' if $^O eq 'MSWin32';
 	plan tests => 3;
 
 	my $dir    = tempdir(CLEANUP => 1);

@@ -110,6 +110,19 @@ sub covered {
 	return $passed;
 }
 
+# Strike ledger entries that cannot be demonstrated on this platform (hot
+# reload and SIGUSR1 do not exist on Windows), so the completion check at
+# the end does not report them as untested.  Call it just before skipping.
+sub not_applicable {
+	my ($reason, @keys) = @_;
+	for my $key (@keys) {
+		fail("not_applicable(): unknown ledger key '$key'") unless $ledger_keys{$key};
+		delete $ledger{$key};
+	}
+	verbose_diag("not applicable ($reason): @keys");
+	return;
+}
+
 # Mock helper: create temp config file
 sub create_test_config {
 	my ($dir, $filename, $content) = @_;
@@ -833,11 +846,17 @@ subtest 'instantiate() - returns the object; registers only with a loaded file' 
 # (forced through the CORE::GLOBAL hook) yields the documented croak with
 # the OS error and leaves no watcher recorded.
 subtest 'enable_hot_reload() - documented croaks, exact text' => sub {
-	plan skip_all => 'Hot reload is a no-op on Windows' if $^O eq $CFG{windows};
-
+	# The callback is validated before the Windows no-op return, so this
+	# croak is documented, and tested, on every platform
 	my $ok = throws_ok { Object::Configure::enable_hot_reload(callback => 'not code') }
 		croak_re($MSG{cb_not_code}), 'non-code callback';
 	covered('msg_enable_cb_not_code', $ok);
+
+	if($^O eq $CFG{windows}) {
+		not_applicable('no fork-based watcher on Windows', 'msg_enable_fork_failed');
+		done_testing();
+		return;
+	}
 
 	my $eagain = do { local $! = EAGAIN; "$!" };
 	{
@@ -855,7 +874,11 @@ subtest 'enable_hot_reload() - documented croaks, exact text' => sub {
 # a second call returns empty without forking, and disable returns nothing,
 # reaps the watcher and clears the recorded state.
 subtest 'enable_hot_reload() / disable_hot_reload() - every documented return state' => sub {
-	plan skip_all => 'Hot reload is a no-op on Windows' if $^O eq $CFG{windows};
+	if($^O eq $CFG{windows}) {
+		not_applicable('hot reload is a no-op on Windows',
+			qw(ret_enable_pid ret_enable_already_active ret_disable_void));
+		plan skip_all => 'Hot reload is a no-op on Windows';
+	}
 
 	my $pid = Object::Configure::enable_hot_reload(interval => $CFG{idle_interval});
 	my $ok = returns_ok($pid, { type => 'integer', min => 1 }, 'PID returned');
@@ -976,7 +999,11 @@ subtest 'register_object() - documented croaks and return value' => sub {
 # a real, idle watcher) that dies produces the callback warning.  Neither
 # may kill the program.
 subtest 'register_object() - SIGUSR1 handler warnings, exact text' => sub {
-	plan skip_all => 'SIGUSR1 not available on Windows' if $^O eq $CFG{windows};
+	if($^O eq $CFG{windows}) {
+		not_applicable('no SIGUSR1 handler is installed on Windows',
+			qw(msg_handler_no_chain msg_handler_cb_failed));
+		plan skip_all => 'SIGUSR1 not available on Windows';
+	}
 
 	local %Object::Configure::_object_registry = ();
 	Object::Configure::restore_signal_handlers();	# forget any handler from earlier tests
@@ -1015,7 +1042,8 @@ subtest 'register_object() - SIGUSR1 handler warnings, exact text' => sub {
 # must carry exactly the four documented keys.
 subtest 'restore_signal_handlers() / get_signal_handler_info() - documented returns' => sub {
 	local %Object::Configure::_object_registry = ();
-	local $SIG{USR1} = 'DEFAULT';
+	# Win32 has no SIGUSR1; assigning to it warns "No such signal"
+	local $SIG{USR1} = 'DEFAULT' unless $^O eq $CFG{windows};
 	Object::Configure::register_object('Unit::Restore', my $obj = bless {}, 'Unit::Restore');
 
 	my $info = Object::Configure::get_signal_handler_info();

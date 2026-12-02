@@ -1550,7 +1550,8 @@ subtest 'Windows simulation - no fork, no handler, safe restore' => sub {
 # idempotent and return nothing.
 subtest 'restore_signal_handlers() - idempotent and returns nothing' => sub {
 	local $Object::Configure::_original_usr1_handler = $CFG{sig_default};
-	local $SIG{USR1} = $CFG{sig_ignore};
+	# Win32 has no SIGUSR1; assigning to it warns "No such signal"
+	local $SIG{USR1} = $CFG{sig_ignore} unless $^O eq $CFG{windows};
 
 	my @first  = Object::Configure::restore_signal_handlers();
 	my @second = Object::Configure::restore_signal_handlers();
