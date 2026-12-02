@@ -6,6 +6,8 @@ use autodie qw(:all);
 
 use Carp;
 use Config::Abstraction 0.38;
+use Cwd ();
+use Digest::SHA ();
 use File::Spec;
 use Log::Abstraction 0.41;
 use mro;
@@ -17,6 +19,7 @@ use Scalar::Util qw(blessed reftype weaken);
 use Time::HiRes  qw(time);
 use File::stat;
 use POSIX qw(WNOHANG);
+use Storable ();
 
 # Avoid magic literals scattered across hot paths and signal handlers.
 # Centralising here makes global search-replace safe and self-documents intent.
@@ -27,6 +30,25 @@ Readonly my $SIG_IGNORE      => 'IGNORE';
 Readonly my $POLL_SLEEP      => 0.1;   # seconds between waitpid polls in disable_hot_reload
 Readonly my $KILL_TIMEOUT    => 5;     # seconds before SIGKILL escalation after SIGTERM
 Readonly my $DEFAULT_INTERVAL => 10;   # default hot-reload poll interval in seconds
+
+# register_object() drops dead weak references from a class's registry list
+# whenever the list reaches this size, or twice its size after the last
+# clean-up, whichever is larger: amortised O(1) per registration, and the
+# list never holds more than twice the live objects (plus this floor).
+Readonly my $REGISTRY_PRUNE_MIN => 64;
+
+# Cache entries carry this format number; an entry with any other is ignored,
+# so a persistent cache filled by an older release cannot be misread.
+Readonly my $CACHE_FORMAT => 1;
+
+# Environment variables, besides the section's own prefix, that can change
+# what Config::Abstraction reads for a config file: the environment name
+# (selects base.ENV.* / local.ENV.*), the encryption key, and the variables
+# its default search directories and script-name lookups are built from.
+Readonly my @CACHE_ENV_VARS => qw(
+	PLACK_ENV NODE_ENV ENCRYPTION_KEY ENCRYPTION_KEY_FILE
+	HOME DOCUMENT_ROOT CONFIG_DIR SCRIPT_NAME
+);
 
 # Largest config file, in bytes, that will be read.  Real config files are a
 # few hundred bytes; 8K is generous, and 16K leaves headroom.  A bigger file is
@@ -60,6 +82,7 @@ Readonly my @WATCHED_STAT_FIELDS => qw(mtime size ino);
 our %_object_registry   = ();
 our %_config_watchers   = ();
 our %_config_file_stats = ();
+our %_registry_prune_at = ();  # class => list size that triggers the next clean-up
 
 # Memoization caches - keyed by inputs; valid for the process lifetime because
 # Perl @ISA hierarchies and filesystem layouts are stable after module load.
@@ -256,6 +279,68 @@ Config files must be small.  Any config file larger than 16K (16384 bytes)
 is refused before it is parsed: C<configure()> croaks, and a hot reload
 warns and keeps the object's current settings.  This applies to every file
 that would be read, including ancestor class files and C<universal.yml>.
+
+=head2 Caching parsed config files
+
+Every C<configure()> call normally parses every config file again: with a
+two-level hierarchy that is most of the time a constructor takes.  Pass a
+cache object to skip the parse when nothing has changed:
+
+    use CHI;
+    my $cache = CHI->new(driver => 'Memory', global => 1);
+
+    my $params = Object::Configure::configure($class, {
+        config_file => 'my-app.yml',
+        cache       => $cache,
+    });
+
+Any object with C<get($key)> and C<set($key, $value)> will do (L<CHI>,
+L<Cache::Cache>, L<Cache::Memcached>, or your own).  What is cached is the
+settings read from each file for each class, as plain data; the key covers
+everything that can change them:
+
+=over 4
+
+=item * the file itself (device, inode, size and modification time, to
+sub-second precision where the filesystem keeps it);
+
+=item * every other file Config::Abstraction read for it (C<base.*>,
+C<local.*> and the like), which is checked again on every hit
+(Config::Abstraction 0.44 or later; with an older one only the file itself);
+
+=item * the class's C<CLASS__*> environment variables, the environment name
+(C<CLASS__ENV>, C<PLACK_ENV>, C<NODE_ENV>), the encryption key settings,
+C<HOME>, C<DOCUMENT_ROOT>, C<CONFIG_DIR> and C<SCRIPT_NAME>;
+
+=item * C<--CLASS__key=value> arguments in C<@ARGV>, the current directory,
+C<$0>, and the versions of Object::Configure and Config::Abstraction.
+
+=back
+
+So an edited file, or a changed environment variable, is simply a cache miss.
+Each entry is used through a private copy, so caches that return references
+(such as CHI's C<RawMemory> driver) cannot be corrupted through an object.
+The cache is only consulted for config files: the environment-only path, and
+hot reload (which must re-read), do not use it.  If the cache dies, a warning
+is given and the file is parsed normally.
+
+Things the key cannot see, and which therefore need the cache's own expiry
+(for example C<CHI-E<gt>new(..., expires_in =E<gt> '10 min')>) if they matter
+to you:
+
+=over 4
+
+=item * a config file that did not exist when the entry was cached and has
+appeared since (such as a new C<local.yaml>);
+
+=item * a new encryption key given in the same key file with the same size
+and timestamp.
+
+=back
+
+B<Security:> the cached settings are the decrypted values.  If your config
+files hold encrypted secrets, use a cache only your program can read (an
+in-memory one), not a shared or file-based one.
 
 =head2 Section key naming inside the config file
 
@@ -518,6 +603,11 @@ set, so that C<$logger-E<gt>error()> croaks.  When absent, Log::Abstraction's ow
 default applies (C<error()> does not croak).  Ignored when you pass a ready-made
 logger object.
 
+=item * C<cache> (object, optional) -- a cache for parsed config files, such as
+a L<CHI> object.  It must provide C<get($key)> and C<set($key, $value)>.  See
+L</Caching parsed config files>.  Like any object argument it is also left in
+the returned hash, so it reaches the object's constructor too.
+
 =back
 
 =back
@@ -593,6 +683,14 @@ C<configure($class, %args)>.
 C<config_dirs> was a string or other non-arrayref.  Wrap a single directory in
 brackets: C<config_dirs =E<gt> ['/etc/myapp']>.
 
+=item * C<Object::Configure: configure: cache must be an object with get() and set() methods> --
+C<cache> was not a blessed object, or lacks C<get> or C<set>.
+
+=item * C<Object::Configure: cache get failed: ERROR> /
+C<Object::Configure: cache set failed: ERROR> --
+warnings: the cache itself died.  The file is parsed as if there were no
+cache, so a cache outage slows C<configure()> down but never breaks it.
+
 =back
 
 =head3 API Specification
@@ -637,6 +735,12 @@ brackets: C<config_dirs =E<gt> ['/etc/myapp']>.
                     type        => 'boolean',
                     optional    => 1,
                     description => 'Use Carp::croak for logger errors',
+                },
+                cache => {
+                    type        => 'object',
+                    can         => [ qw(get set) ],
+                    optional    => 1,
+                    description => 'Cache for parsed config files (e.g. CHI)',
                 },
             },
         },
@@ -692,6 +796,14 @@ sub configure {
 	# below, which would otherwise hide a coderef config_dirs from this test.
 	croak(__PACKAGE__, ': configure: config_dirs must be an array reference')
 		if defined($params->{'config_dirs'}) && ref($params->{'config_dirs'}) ne 'ARRAY';
+
+	# The cache is used only through get() and set(), as CHI, Cache::Cache and
+	# Cache::Memcached all provide; anything else would only fail later, deep
+	# inside the file loop.  It is stashed below like any other object, so it
+	# is also passed on to the object being configured.
+	my $cache = $params->{'cache'};
+	croak(__PACKAGE__, ': configure: cache must be an object with get() and set() methods')
+		if defined($cache) && !(blessed($cache) && $cache->can('get') && $cache->can('set'));
 
 	# Work on a shallow copy: the stashing below deletes keys, and on the
 	# config-file path those keys were never put back into the caller's hash,
@@ -833,6 +945,16 @@ sub configure {
 			my $section_name = $cfg_class;
 			$section_name =~ s/::/__/g;
 
+			# Opt-in cache: a valid entry replaces the whole parse below
+			my $cache_key;
+			if($cache) {
+				$cache_key = _cache_key($cfg_file, $section_name);
+				if(my $hit = _cache_fetch($cache, $cache_key)) {
+					$merged_params = _deep_merge($merged_params, $hit);
+					next;
+				}
+			}
+
 			# Load only the specific file; do not re-pass config_dirs to avoid
 			# re-scanning directories and picking up the wrong file for this class.
 			my $config = Config::Abstraction->new(
@@ -843,6 +965,8 @@ sub configure {
 			if(!$config) {
 				carp("Warning: Can't load configuration from $cfg_file: $@") if $@;
 			} elsif(my $this_config = _section_settings($config, $section_name, {})) {
+				# Only successful reads are cached; a failure is retried next time
+				_cache_store($cache, $cache_key, $config, $this_config) if $cache;
 				$merged_params = _deep_merge($merged_params, $this_config);
 			} else {
 				# The file was found but nothing could read it (typically the parser
@@ -858,8 +982,15 @@ sub configure {
 		my $merged_config = {};
 
 		# Iterate base-first so that each more-specific class overrides the more
-		# general one: UNIVERSAL -> GrandParent -> Parent -> Child.
-		foreach my $ancestor_class (@inheritance_chain) {
+		# general one: UNIVERSAL -> GrandParent -> Parent.  The class itself is
+		# left out, saving one Config::Abstraction->new() per call (each one
+		# searches every default config directory):
+		#   Premise 1: the class is always the last element of the chain, and
+		#              $config above is the parser that loop step would build.
+		#   Premise 2: its section is merged again below, over everything the
+		#              loop produced, by the same parser.
+		#   Conclusion: merging it in the loop as well changes nothing.
+		foreach my $ancestor_class (@inheritance_chain[0 .. $#inheritance_chain - 1]) {
 			my $section_name = $ancestor_class;
 			$section_name =~ s/::/__/g;
 
@@ -1454,6 +1585,12 @@ Nothing (void).
 
 =item * Pushes a weak reference to C<$obj> onto C<$_object_registry{$class}>.
 
+=item * Removes references to objects that no longer exist from that list
+whenever it has doubled in size since the last clean-up (and has at least 64
+entries).  This keeps the registry bounded in programs that register many
+short-lived objects and rarely or never receive C<SIGUSR1>, at an amortised
+cost of O(1) per call.  Live objects are never removed.
+
 =item * On the first call ever (for any class): saves the current C<$SIG{USR1}>
 and installs Object::Configure's handler.  On UNIX, the handler calls
 C<reload_config()> and the hot-reload callback, then daisy chains to the
@@ -1553,7 +1690,18 @@ sub register_object
 
 	my $obj_ref = \$obj;
 	weaken($$obj_ref);
-	push @{ $_object_registry{$class} }, $obj_ref;
+	my $list = ($_object_registry{$class} //= []);
+	push @{$list}, $obj_ref;
+
+	# Without this, a program that registers short-lived objects (one per
+	# request, say) and never receives SIGUSR1 kept a dead entry for every
+	# object it ever made: reload_config() was the only clean-up.  Pruning
+	# when the list doubles costs O(1) amortised per call.
+	if(@{$list} >= ($_registry_prune_at{$class} // $REGISTRY_PRUNE_MIN)) {
+		@{$list} = grep { defined $$_ } @{$list};
+		my $next = 2 * @{$list};
+		$_registry_prune_at{$class} = ($next > $REGISTRY_PRUNE_MIN) ? $next : $REGISTRY_PRUNE_MIN;
+	}
 
 	# Install SIGUSR1 handler exactly once.  We save the previous handler so
 	# we can chain to it (another module may have installed one) and restore it
@@ -2161,6 +2309,108 @@ sub _is_path_traversal {
 	return $path =~ ($^O eq $OS_WINDOWS ? $RE_PATH_TRAVERSAL_WIN32 : $RE_PATH_TRAVERSAL);
 }
 
+# Purpose:   Identify a file's current contents cheaply, for the cache.
+# Entry:     $path is a file name (it may not exist).
+# Exit:      Returns "DEV:INODE:SIZE:MTIME" (MTIME to sub-second precision
+#            where the filesystem keeps it), or 'absent'.
+# Side:      One stat() call.
+sub _file_signature {
+	my ($path) = @_;
+
+	my @st = defined($path) ? Time::HiRes::stat($path) : ();
+
+	return @st ? join(':', @st[0, 1, 7, 9]) : 'absent';
+}
+
+# Purpose:   Build the cache key for one config file read with one section.
+# Entry:     $file is the path configure() is about to parse; $section is the
+#            section name (My__Class), which is also the env_prefix stem.
+# Exit:      Returns a 40-character hex SHA-1 of every input that can change
+#            what Config::Abstraction returns for that file: both module
+#            versions, the current directory and $0 (they decide which extra
+#            base.*, local.* and script-named files are read), the file's
+#            signature, every SECTION__* environment variable, the variables
+#            in @CACHE_ENV_VARS, the encryption key file's signature, and the
+#            --SECTION__key=value arguments in @ARGV, in order.  Hashing keeps
+#            keys short and keeps secrets (such as an encryption key) out of
+#            the cache's key space.
+# Side:      Reads %ENV, @ARGV and the filesystem; changes nothing.
+sub _cache_key {
+	my ($file, $section) = @_;
+
+	my $prefix   = "${section}__";
+	my $key_file = $ENV{"${prefix}ENCRYPTION_KEY_FILE"} // $ENV{'ENCRYPTION_KEY_FILE'};
+
+	my @parts = (
+		$CACHE_FORMAT, $VERSION, $Config::Abstraction::VERSION,
+		Cwd::getcwd(), $0, $file, $section, _file_signature($file),
+		(map { "$_=$ENV{$_}" } sort grep { index($_, $prefix) == 0 } keys %ENV),
+		(map { "$_=" . ($ENV{$_} // '') } @CACHE_ENV_VARS),
+		_file_signature($key_file),
+		(grep { /\A--\Q$prefix\E[^=]*=/ } @ARGV),
+	);
+
+	return Digest::SHA::sha1_hex(join("\0", map { $_ // '' } @parts));
+}
+
+# Purpose:   Return a cached section's settings, if the entry is still valid.
+# Entry:     $cache is the caller's get/set object; $key from _cache_key().
+# Exit:      Returns a private copy of the settings hashref, or undef for a
+#            miss, a malformed or older-format entry, or an entry for which
+#            any file the original load read has changed since.
+# Side:      Calls $cache->get.  A cache that dies is reported, not fatal:
+#            configure() then parses the file as if there were no cache.
+sub _cache_fetch {
+	my ($cache, $key) = @_;
+
+	my $entry;
+	{
+		local $@;
+		if(!eval { $entry = $cache->get($key); 1 }) {
+			carp(__PACKAGE__, ': cache get failed: ', $@);
+			return;
+		}
+	}
+
+	return unless ref($entry) eq 'HASH'
+		&& ($entry->{format} // 0) == $CACHE_FORMAT
+		&& ref($entry->{settings}) eq 'HASH'
+		&& ref($entry->{files}) eq 'ARRAY';
+
+	# The key covers the primary file; these are the other files that load
+	# read (base.*, local.* and the like), each with its signature then
+	return if any { _file_signature($_->[0]) ne $_->[1] } @{ $entry->{files} };
+
+	# A copy: the merged result is handed to the caller's object, and must not
+	# share structure with an entry that some caches return by reference
+	return Storable::dclone($entry->{settings});
+}
+
+# Purpose:   Save a successfully read section to the cache.
+# Entry:     $cache and $key as for _cache_fetch(); $config is the parser that
+#            produced $settings.
+# Exit:      Returns nothing.
+# Side:      Calls $cache->set with a copy of $settings and the signature of
+#            every file the parser read (Config::Abstraction::found(), 0.44 and
+#            later; with an older one only the primary file, which the key
+#            already covers, is checked).  A cache that dies is reported.
+sub _cache_store {
+	my ($cache, $key, $config, $settings) = @_;
+
+	my @found = $config->can('found') ? @{ $config->found() // [] } : ();
+	my $entry = {
+		format   => $CACHE_FORMAT,
+		settings => Storable::dclone($settings),
+		files    => [ map { [ $_, _file_signature($_) ] } @found ],
+	};
+
+	local $@;
+	eval { $cache->set($key, $entry); 1 }
+		or carp(__PACKAGE__, ': cache set failed: ', $@);
+
+	return;
+}
+
 # Purpose:   Enforce $MAX_CONFIG_FILE_SIZE before a config file is parsed.
 # Entry:     $file is a path that exists (it has already passed -r or -f).
 # Exit:      Returns the file's size in bytes if it exceeds the limit, else 0.
@@ -2342,6 +2592,10 @@ re-evaluated.
 registered object uses a file, its parsed contents stay in memory, so that
 later reloads can refresh it in place.
 
+=item * B<The config file cache cannot see new files.>  A C<cache> entry is
+checked against every file its load read, but not against files that did not
+exist then.  See L</Caching parsed config files>.
+
 =item * B<Keys removed from a config file stay on the object.>  Reload only adds
 and overwrites keys; it never deletes a key that has disappeared from the file.
 
@@ -2429,6 +2683,17 @@ These are checked one partition at a time by F<t/logic.t>.
             (params(k) in CodeRef OR blessed(params(k))) => result(k) = params(k))
 
     where (+) denotes hash merge with right-precedence
+
+    With params.cache = c (an object with get and set):
+        for each file f read with section s:
+            let k = SHA1(Inputs(f, s))
+            Settings(f, s) = copy(c.get(k).settings)
+                                 if c.get(k) is a valid entry and
+                                    forall (g, sig) in c.get(k).files:
+                                        signature(g) = sig
+                           = parse(f, s), then c.set(k, entry)   otherwise
+        so result is the same as without c, unless a file that did not
+        exist when k was stored has appeared since (see LIMITATIONS).
 
 =head2 instantiate
 
@@ -2557,6 +2822,9 @@ These are checked one partition at a time by F<t/logic.t>.
     forall class in C, obj in O:
         exists ref in _object_registry(class):
             weak(ref) = obj
+        (forall live o registered under class: o in ran _object_registry(class))
+        #_object_registry(class) <= max(64, 2 * #live(class)) + 1
+          -- dead entries are pruned when the list doubles (amortised O(1))
         (_original_usr1_handler = empty@pre =>
             (_original_usr1_handler@post = $SIG{USR1}@pre
              $SIG{USR1}@post = reload_config_handler))

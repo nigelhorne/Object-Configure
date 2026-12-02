@@ -169,6 +169,58 @@ is refused before it is parsed: `configure()` croaks, and a hot reload
 warns and keeps the object's current settings.  This applies to every file
 that would be read, including ancestor class files and `universal.yml`.
 
+### Caching Parsed Config Files
+
+Every `configure()` call normally parses every config file again: with a
+two-level hierarchy that is most of the time a constructor takes.  Pass a
+cache object to skip the parse when nothing has changed:
+
+```perl
+use CHI;
+my $cache = CHI->new(driver => 'Memory', global => 1);
+
+my $params = Object::Configure::configure($class, {
+    config_file => 'my-app.yml',
+    cache       => $cache,
+});
+```
+
+Any object with `get($key)` and `set($key, $value)` will do ([CHI](https://metacpan.org/pod/CHI),
+[Cache::Cache](https://metacpan.org/pod/Cache%3A%3ACache), [Cache::Memcached](https://metacpan.org/pod/Cache%3A%3AMemcached), or your own).  What is cached is the
+settings read from each file for each class, as plain data; the key covers
+everything that can change them:
+
+- the file itself (device, inode, size and modification time, to
+sub-second precision where the filesystem keeps it);
+- every other file Config::Abstraction read for it (`base.*`,
+`local.*` and the like), which is checked again on every hit
+(Config::Abstraction 0.44 or later; with an older one only the file itself);
+- the class's `CLASS__*` environment variables, the environment name
+(`CLASS__ENV`, `PLACK_ENV`, `NODE_ENV`), the encryption key settings,
+`HOME`, `DOCUMENT_ROOT`, `CONFIG_DIR` and `SCRIPT_NAME`;
+- `--CLASS__key=value` arguments in `@ARGV`, the current directory,
+`$0`, and the versions of Object::Configure and Config::Abstraction.
+
+So an edited file, or a changed environment variable, is simply a cache miss.
+Each entry is used through a private copy, so caches that return references
+(such as CHI's `RawMemory` driver) cannot be corrupted through an object.
+The cache is only consulted for config files: the environment-only path, and
+hot reload (which must re-read), do not use it.  If the cache dies, a warning
+is given and the file is parsed normally.
+
+Things the key cannot see, and which therefore need the cache's own expiry
+(for example `CHI->new(..., expires_in => '10 min')`) if they matter
+to you:
+
+- a config file that did not exist when the entry was cached and has
+appeared since (such as a new `local.yaml`);
+- a new encryption key given in the same key file with the same size
+and timestamp.
+
+**Security:** the cached settings are the decrypted values.  If your config
+files hold encrypted secrets, use a cache only your program can read (an
+in-memory one), not a shared or file-based one.
+
 ### Section Key Naming Inside the Config File
 
 Inside the YAML (or JSON or conf) file, the section key uses double underscores in
@@ -420,6 +472,10 @@ ready to pass to `bless`.  This is the core function; call it at the start of yo
     set, so that `$logger->error()` croaks.  When absent, Log::Abstraction's own
     default applies (`error()` does not croak).  Ignored when you pass a ready-made
     logger object.
+    - `cache` (object, optional) -- a cache for parsed config files, such as
+    a [CHI](https://metacpan.org/pod/CHI) object.  It must provide `get($key)` and `set($key, $value)`.  See
+    ["Caching parsed config files"](#caching-parsed-config-files).  Like any object argument it is also left in
+    the returned hash, so it reaches the object's constructor too.
 
 #### Returns
 
@@ -473,6 +529,12 @@ the second argument was not a hashref.  Call `configure($class, \%args)`, not
 - `Object::Configure: configure: config_dirs must be an array reference` --
 `config_dirs` was a string or other non-arrayref.  Wrap a single directory in
 brackets: `config_dirs => ['/etc/myapp']`.
+- `Object::Configure: configure: cache must be an object with get() and set() methods` --
+`cache` was not a blessed object, or lacks `get` or `set`.
+- `Object::Configure: cache get failed: ERROR` /
+`Object::Configure: cache set failed: ERROR` --
+warnings: the cache itself died.  The file is parsed as if there were no
+cache, so a cache outage slows `configure()` down but never breaks it.
 
 #### API Specification
 
@@ -517,6 +579,12 @@ schema => {
                 type        => 'boolean',
                 optional    => 1,
                 description => 'Use Carp::croak for logger errors',
+            },
+            cache => {
+                type        => 'object',
+                can         => [ qw(get set) ],
+                optional    => 1,
+                description => 'Cache for parsed config files (e.g. CHI)',
             },
         },
     },
@@ -879,6 +947,11 @@ Nothing (void).
 #### Side Effects
 
 - Pushes a weak reference to `$obj` onto `$_object_registry{$class}`.
+- Removes references to objects that no longer exist from that list
+whenever it has doubled in size since the last clean-up (and has at least 64
+entries).  This keeps the registry bounded in programs that register many
+short-lived objects and rarely or never receive `SIGUSR1`, at an amortised
+cost of O(1) per call.  Live objects are never removed.
 - On the first call ever (for any class): saves the current `$SIG{USR1}`
 and installs Object::Configure's handler.  On UNIX, the handler calls
 `reload_config()` and the hot-reload callback, then daisy chains to the
@@ -1105,6 +1178,9 @@ re-evaluated.
 - **Hot reload keeps one parser per file in memory.**  For as long as a
 registered object uses a file, its parsed contents stay in memory, so that
 later reloads can refresh it in place.
+- **The config file cache cannot see new files.**  A `cache` entry is
+checked against every file its load read, but not against files that did not
+exist then.  See ["Caching parsed config files"](#caching-parsed-config-files).
 - **Keys removed from a config file stay on the object.**  Reload only adds
 and overwrites keys; it never deletes a key that has disappeared from the file.
 - **The watcher sees only files known when it was forked.**
@@ -1180,6 +1256,17 @@ forall result in H:
         (params(k) in CodeRef OR blessed(params(k))) => result(k) = params(k))
 
 where (+) denotes hash merge with right-precedence
+
+With params.cache = c (an object with get and set):
+    for each file f read with section s:
+        let k = SHA1(Inputs(f, s))
+        Settings(f, s) = copy(c.get(k).settings)
+                             if c.get(k) is a valid entry and
+                                forall (g, sig) in c.get(k).files:
+                                    signature(g) = sig
+                       = parse(f, s), then c.set(k, entry)   otherwise
+    so result is the same as without c, unless a file that did not
+    exist when k was stored has appeared since (see LIMITATIONS).
 ```
 
 ### Instantiate
@@ -1318,6 +1405,9 @@ Post-condition:
 forall class in C, obj in O:
     exists ref in _object_registry(class):
         weak(ref) = obj
+    (forall live o registered under class: o in ran _object_registry(class))
+    #_object_registry(class) <= max(64, 2 * #live(class)) + 1
+      -- dead entries are pruned when the list doubles (amortised O(1))
     (_original_usr1_handler = empty@pre =>
         (_original_usr1_handler@post = $SIG{USR1}@pre
          $SIG{USR1}@post = reload_config_handler))

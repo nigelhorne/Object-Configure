@@ -33,6 +33,8 @@ WriteMakefile(
 		'autodie' => 0,
 		'Carp' => 0,
 		'Config::Abstraction' => 0.38,
+		'Cwd' => 0,
+		'Digest::SHA' => 0,	# cache keys
 		'File::Spec' => 0,
 		'File::stat' => 0,
 		'IPC::System::Simple' => 0,	# Needed by autodie's :system (via :all)
@@ -44,6 +46,7 @@ WriteMakefile(
 		'Readonly' => 0,
 		'Return::Set' => 0,
 		'Scalar::Util' => 0,
+		'Storable' => 0,	# dclone of cached settings
 		'Time::HiRes' => 0,
 	}, TEST_REQUIRES => {
 		'Errno' => 0,
@@ -74,6 +77,7 @@ WriteMakefile(
 				recommends => {
 					'Test::Memory::Cycle' => 0,	# t/function.t skips without it
 					'BSD::Resource' => 0,	# t/edge_cases.t skips the EMFILE subtest without it
+					'CHI' => 0,	# t/integration.t skips the real-cache subtest without it
 					'Test::Permissions' => 0,	# t/edge_cases.t skips one subtest without it
 				},
 			},

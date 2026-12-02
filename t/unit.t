@@ -48,6 +48,9 @@ my %ledger = (
 	msg_configure_unreadable    => 'CLASS: FILE: OS-ERROR',
 	msg_configure_cant_load     => q{Warning: Can't load configuration from FILE: DETAIL},
 	msg_configure_env_traversal => 'Object::Configure: config_path contains path traversal sequences: PATH',
+	msg_configure_bad_cache     => 'Object::Configure: configure: cache must be an object with get() and set() methods',
+	msg_cache_get_failed        => 'Object::Configure: cache get failed: ERROR',
+	msg_cache_set_failed        => 'Object::Configure: cache set failed: ERROR',
 
 	# instantiate() messages
 	msg_instantiate_usage       => 'Usage: Params::Get->Object::Configure::instantiate(class => $val)',
@@ -75,6 +78,9 @@ my %ledger = (
 	ret_configure_logger_null   => q{logger is the string 'NULL'},
 	ret_configure_file_keys     => '_config_file and _config_files set when a file is loaded',
 	ret_configure_no_file_keys  => '_config_file and _config_files absent when none is loaded',
+	ret_configure_cache_hit     => 'with a cache, an unchanged file is not parsed again',
+	ret_configure_cache_invalidated => 'with a cache, an edited file is parsed again',
+	ret_configure_cache_passthrough => 'the cache object is left in the returned hash',
 	ret_instantiate_object      => 'instantiate() returns a $class object with a class key',
 	ret_instantiate_registered  => 'instantiate() registers the object when _config_file is set',
 	ret_instantiate_unregistered => 'instantiate() does not register without _config_file',
@@ -674,6 +680,9 @@ Readonly my %MSG => (
 	cb_failed      => 'Object::Configure: hot reload callback failed: ',
 	no_chain       => 'Object::Configure: Cannot chain to non-code USR1 handler: ',
 	hot_failed     => 'Object::Configure: hot reload failed: ',
+	bad_cache      => 'Object::Configure: configure: cache must be an object with get() and set() methods',
+	cache_get      => 'Object::Configure: cache get failed: ',
+	cache_set      => 'Object::Configure: cache set failed: ',
 );
 
 # A croak is the full message followed by Carp's " at FILE line N."
@@ -1278,6 +1287,77 @@ subtest 'reload_config() - ancestors re-merged, files parsed once per pass' => s
 	$ok = is($count, 0, 'and not counted') && $ok;
 	$ok = is($objs[0]{a}, 'base3', 'object keeps its values') && $ok;
 	covered('msg_reload_cant_load', $ok);
+
+	done_testing();
+};
+
+# ---------------------------------------------------------------------------
+# configure() - opt-in config file cache
+# ---------------------------------------------------------------------------
+
+{
+	package Unit::HashCache;	## no critic (ProhibitMultiplePackages)
+	sub new { return bless { data => {} }, shift }
+	sub get { return $_[0]{data}{ $_[1] } }
+	sub set { $_[0]{data}{ $_[1] } = $_[2]; return $_[2] }
+}
+
+# Strategy: the documented croak for anything that is not a get/set object,
+# checked for each way of failing (plain hash, object without set, string).
+subtest 'configure() - cache argument validated' => sub {
+	my $ok = 1;
+	foreach my $bad ({}, bless({}, 'Unit::NoSet'), 'CHI') {
+		$ok = throws_ok { Object::Configure::configure('Unit::BadCache', { cache => $bad }) }
+			croak_re($MSG{bad_cache}), 'rejected: ' . (ref($bad) || 'string') && $ok;
+	}
+	covered('msg_configure_bad_cache', $ok);
+
+	done_testing();
+};
+
+# Strategy: count parses.  The second configure() of an unchanged class must
+# not call Config::Abstraction->new at all, give the same result, and pass
+# the cache through to the returned hash.  Editing a file makes exactly that
+# file a miss.  A cache that dies is reported and configure() still works.
+@Unit::CacheChild::ISA = ('Unit::CacheBase');
+subtest 'configure() - cache hits skip parsing; edits and failures do not' => sub {
+	my $dir   = tempdir(CLEANUP => 1);
+	my $base  = create_test_config($dir, 'unit-cachebase.yml',  "Unit__CacheBase:\n  a: base\n");
+	my $child = create_test_config($dir, 'unit-cachechild.yml', "Unit__CacheChild:\n  b: child\n");
+	my $cache = Unit::HashCache->new();
+	my %args  = (config_file => $child, cache => $cache, logger => $CFG{null_logger});
+
+	my $news = 0;
+	my $real_new = \&Config::Abstraction::new;
+	my $guard = mock_scoped('Config::Abstraction::new' => sub { $news++; return $real_new->(@_) });
+
+	my $first = Object::Configure::configure('Unit::CacheChild', { %args });
+	is($news, 2, 'first call parses both files');
+
+	$news = 0;
+	my $second = Object::Configure::configure('Unit::CacheChild', { %args });
+	my $ok = is($news, 0, 'second call parses nothing');
+	$ok = is_deeply([ @{$second}{qw(a b)} ], [ @{$first}{qw(a b)} ], 'same settings') && $ok;
+	covered('ret_configure_cache_hit', $ok);
+	covered('ret_configure_cache_passthrough', is($second->{cache}, $cache, 'cache left in the returned hash'));
+
+	create_test_config($dir, 'unit-cachebase.yml', "Unit__CacheBase:\n  a: edited base\n");
+	$news = 0;
+	my $third = Object::Configure::configure('Unit::CacheChild', { %args });
+	covered('ret_configure_cache_invalidated', is_deeply([ $news, $third->{a} ], [ 1, 'edited base' ],
+		'edited file re-parsed, the other still cached'));
+
+	my @warnings;
+	{
+		local $SIG{__WARN__} = sub { push @warnings, @_ };
+		no warnings 'once';
+		local *Unit::DownCache::get = sub { die "connection refused\n" };
+		local *Unit::DownCache::set = sub { die "connection refused\n" };
+		my $result = Object::Configure::configure('Unit::CacheChild', { %args, cache => bless({}, 'Unit::DownCache') });
+		is($result->{b}, 'child', 'configure() still works with a dead cache');
+	}
+	covered('msg_cache_get_failed', ok((grep { /\A\Q$MSG{cache_get}\Econnection refused/ } @warnings), 'get failure reported'));
+	covered('msg_cache_set_failed', ok((grep { /\A\Q$MSG{cache_set}\Econnection refused/ } @warnings), 'set failure reported'));
 
 	done_testing();
 };

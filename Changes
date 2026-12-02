@@ -11,6 +11,28 @@ Revision history for Object::Configure - Runtime Configuration for an Object
 	  file, move it to a separate file and put its path in the config.
 
 	[ Enhancements ]
+	- New optional 'cache' argument to configure() and instantiate():
+	  pass any object with get() and set() (CHI, Cache::Cache,
+	  Cache::Memcached ...) and parsed config files are reused while
+	  nothing that affects them has changed: about 3x faster
+	  configure() for a two-file hierarchy.  The cache key covers the
+	  file, every other file read for it, the class's environment
+	  variables, the environment name, --CLASS__key=value arguments,
+	  the current directory and module versions.  Without 'cache',
+	  nothing changes.  If the cache fails, a warning is given and the
+	  files are parsed as before.  Cached values are decrypted, so use
+	  an in-memory cache if your config holds encrypted secrets.
+	- Performance: configure() without a config file (environment
+	  variables only) is about 23% faster.  It built two identical
+	  Config::Abstraction parsers for the class itself; each one
+	  searches every default config directory.  Results are unchanged.
+	- register_object() now removes references to objects that no
+	  longer exist as its list grows.  Before, they were only removed
+	  when SIGUSR1 arrived, so a long-running program that registered
+	  short-lived objects (for example one per request via
+	  instantiate()) and never reloaded used more memory for every
+	  object it ever made.  100,000 short-lived registrations now leave
+	  19 entries instead of 100,000.
 	- Hot reload now re-reads every file an object was configured from
 	  (universal.yml, ancestor class files and its own files) and merges
 	  them base-first, as configure() did.  Previously only the most

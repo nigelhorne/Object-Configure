@@ -1078,6 +1078,10 @@ Readonly my %CFG => (
 	sig_ignore     => 'IGNORE',
 	windows        => 'MSWin32',
 	exit_status    => 3,	# arbitrary $? value DESTROY must preserve
+	prune_floor    => 64,	# mirrors $REGISTRY_PRUNE_MIN in the module
+	short_lived    => 10_000,	# registrations of objects that die at once
+	live_objects   => 50,	# objects kept alive through pruning
+	dead_per_live  => 5,	# dead registrations interleaved per live one
 );
 
 # Every message the module can emit, spelled once.  Croak appends " at FILE
@@ -1098,6 +1102,8 @@ Readonly my %MSG => (
 	cant_load      => q{Warning: Can't load configuration from },
 	no_chain       => 'Object::Configure: Cannot chain to non-code USR1 handler: ',
 	hot_failed     => 'Object::Configure: hot reload failed: ',
+	cache_get      => 'Object::Configure: cache get failed: ',
+	cache_set      => 'Object::Configure: cache set failed: ',
 );
 
 # Regex for a croak: the whole message, then Carp's " at " location suffix
@@ -2313,6 +2319,179 @@ subtest 'reload_config() - prunes parsers no live object uses' => sub {
 	undef $obj;
 	Object::Configure::reload_config();
 	is(scalar(keys %Object::Configure::_config_sources), 0, 'object gone: parser pruned');
+
+	done_testing();
+};
+
+# =============================================================================
+# Performance guarantees (white box)
+# =============================================================================
+
+# Strategy: register many short-lived objects with no reload in between.
+# Dead weak references must be cleaned up by register_object() itself, so the
+# list stays bounded (at most twice the live objects, plus the floor), and no
+# live object may ever be dropped: every one must still be reloaded.
+subtest 'register_object() - registry stays bounded; live objects kept' => sub {
+	local %Object::Configure::_object_registry   = ();
+	local %Object::Configure::_registry_prune_at = ();
+	local $Object::Configure::_original_usr1_handler = $CFG{sig_default};	# keep $SIG{USR1} alone
+
+	for (1 .. $CFG{short_lived}) {
+		Object::Configure::register_object('Perf::Short', bless({}, 'Perf::Short'));
+	}
+	my $kept = scalar(@{ $Object::Configure::_object_registry{'Perf::Short'} });
+	cmp_ok($kept, '<=', 2 * $CFG{prune_floor}, "$CFG{short_lived} dead objects leave at most " . 2 * $CFG{prune_floor} . " entries");
+	verbose_diag("entries kept after $CFG{short_lived} short-lived registrations: $kept");
+
+	my $dir  = tempdir(CLEANUP => 1);
+	my $file = create_test_config($dir, 'perf-live.yml', "Perf__Live:\n  k: v\n");
+	my @live;
+	for my $i (1 .. $CFG{live_objects}) {
+		push @live, bless { _config_file => $file }, 'Perf::Live';
+		Object::Configure::register_object('Perf::Live', $live[-1]);
+		Object::Configure::register_object('Perf::Live', bless({}, 'Perf::Live')) for 1 .. $CFG{dead_per_live};
+	}
+	is(Object::Configure::reload_config(), $CFG{live_objects}, 'every live object survived pruning and was reloaded');
+
+	done_testing();
+};
+
+# Strategy: count Config::Abstraction->new calls on the environment-only path.
+# A class with one parent has a chain of three (UNIVERSAL, parent, class), and
+# the class's own parser doubles as the "is there any environment config"
+# test, so exactly three parsers are built; and the merged values must be
+# unchanged by the saving (parent, class and caller each contributing).
+@Perf::EnvChild::ISA = ('Perf::EnvBase');
+subtest 'configure() - environment-only path builds one parser per class' => sub {
+	local $ENV{Perf__EnvBase__from_base}   = 'base';
+	local $ENV{Perf__EnvBase__shared}      = 'base';
+	local $ENV{Perf__EnvChild__from_child} = 'child';
+	local $ENV{Perf__EnvChild__shared}     = 'child';
+
+	my $news = 0;
+	my $real_new = \&Config::Abstraction::new;
+	my $guard = mock_scoped('Config::Abstraction::new' => sub { $news++; return $real_new->(@_) });
+
+	my $result = Object::Configure::configure('Perf::EnvChild', { from_caller => 'caller', logger => 'NULL' });
+
+	is($news, scalar(Object::Configure::_get_inheritance_chain('Perf::EnvChild')), 'one parser per class in the chain');
+	is_deeply([ @{$result}{qw(from_base from_child from_caller shared)} ], [ qw(base child caller child) ],
+		'ancestor, class and caller values merged with the class winning');
+
+	done_testing();
+};
+
+# =============================================================================
+# Config file cache (white box)
+# =============================================================================
+
+# A minimal get/set cache that returns stored references as-is, like CHI's
+# RawMemory driver: the harshest case for sharing bugs.
+{
+	package Fn::RawCache;	## no critic (ProhibitMultiplePackages)
+	sub new { return bless { data => {}, gets => 0, sets => 0 }, shift }
+	sub get { my ($self, $k) = @_; $self->{gets}++; return $self->{data}{$k} }
+	sub set { my ($self, $k, $v) = @_; $self->{sets}++; $self->{data}{$k} = $v; return $v }
+}
+
+# Strategy: a signature is "absent" for a missing file and changes when the
+# file's contents (size or modification time) change.
+subtest '_file_signature() - absent, present, changed' => sub {
+	my $dir  = tempdir(CLEANUP => 1);
+	my $path = File::Spec->catfile($dir, 'sig.yml');
+
+	is(Object::Configure::_file_signature($path), 'absent', 'missing file');
+	is(Object::Configure::_file_signature(undef), 'absent', 'undef path');
+
+	create_test_config($dir, 'sig.yml', "a: 1\n");
+	my $before = Object::Configure::_file_signature($path);
+	like($before, qr/\A[^:]*:[^:]*:\d+:[\d.]+\z/, 'DEV:INODE:SIZE:MTIME');
+	create_test_config($dir, 'sig.yml', "a: 22\n");
+	isnt(Object::Configure::_file_signature($path), $before, 'edit changes the signature');
+
+	done_testing();
+};
+
+# Strategy: one input at a time.  Each input the key must cover changes it;
+# inputs it must ignore (another class's variables, unrelated arguments)
+# leave it alone.  The file's own edit is covered above via the signature.
+subtest '_cache_key() - covers every input, ignores the rest' => sub {
+	my $dir     = tempdir(CLEANUP => 1);
+	my $file    = create_test_config($dir, 'key.yml', "Fn__Key:\n  a: 1\n");
+	my $section = 'Fn__Key';
+	my $key     = sub { Object::Configure::_cache_key($file, $section) };
+
+	local @ARGV = ('--verbose');
+	local %ENV  = %ENV;
+	delete @ENV{ grep { /\AFn__Key__/ } keys %ENV };
+	my $base = $key->();
+	like($base, qr/\A[0-9a-f]{40}\z/, 'a SHA-1 hex digest');
+	is($key->(), $base, 'stable while nothing changes');
+
+	my @covered = (
+		[ 'class environment variable', sub { $ENV{Fn__Key__a} = 2 } ],
+		[ 'environment name',           sub { $ENV{PLACK_ENV} = 'staging' } ],
+		[ 'prefixed @ARGV argument',    sub { push @ARGV, '--Fn__Key__a=3' } ],
+		[ 'section',                    sub { $section = 'Fn__Other' } ],
+		[ 'file edited',                sub { create_test_config($dir, 'key.yml', "Fn__Key:\n  a: 100\n") } ],
+	);
+	foreach my $case (@covered) {
+		my ($label, $change) = @{$case};
+		local $ENV{PLACK_ENV} = $ENV{PLACK_ENV};
+		local @ARGV = @ARGV;
+		my $saved_section = $section;
+		my $before = $key->();
+		$change->();
+		isnt($key->(), $before, "changes with: $label");
+		$section = $saved_section;
+	}
+
+	my $now = $key->();
+	{
+		local $ENV{Fn__Unrelated__a} = 1;
+		local @ARGV = (@ARGV, '--other=1', '--Fn__Unrelated__a=1');
+		is($key->(), $now, "unchanged by another class's variables and unrelated arguments");
+	}
+
+	done_testing();
+};
+
+# Strategy: store then fetch, then break the entry one way at a time.  A
+# valid entry comes back as a copy (changing it cannot reach the cache); a
+# malformed entry, an entry of another format, or one whose recorded extra
+# file has changed is a miss; a cache that dies is a reported miss.
+subtest '_cache_fetch() / _cache_store() - validity, copies, failures' => sub {
+	my $dir   = tempdir(CLEANUP => 1);
+	my $extra = create_test_config($dir, 'extra.yml', "x: 1\n");
+	my $cache = Fn::RawCache->new();
+	my $fake  = bless { found => [ $extra ] }, 'Fn::FoundParser';
+	no warnings 'once';
+	local *Fn::FoundParser::found = sub { return $_[0]{found} };
+
+	Object::Configure::_cache_store($cache, 'k1', $fake, { nested => { a => 1 } });
+	my $got = Object::Configure::_cache_fetch($cache, 'k1');
+	is_deeply($got, { nested => { a => 1 } }, 'valid entry returned');
+	$got->{nested}{a} = 'changed by an object';
+	is(Object::Configure::_cache_fetch($cache, 'k1')->{nested}{a}, 1, 'returned settings are a copy');
+
+	ok(!defined(Object::Configure::_cache_fetch($cache, 'missing')), 'miss');
+	foreach my $bad ('a string', [], { format => 99, settings => {}, files => [] }, { format => 1, settings => 'x', files => [] }) {
+		$cache->{data}{bad} = $bad;
+		ok(!defined(Object::Configure::_cache_fetch($cache, 'bad')), 'malformed or foreign entry is a miss');
+	}
+
+	create_test_config($dir, 'extra.yml', "x: 2222\n");
+	ok(!defined(Object::Configure::_cache_fetch($cache, 'k1')), 'extra file changed: miss');
+
+	my @warnings;
+	local $SIG{__WARN__} = sub { push @warnings, @_ };
+	my $broken = bless {}, 'Fn::BrokenCache';
+	local *Fn::BrokenCache::get = sub { die "cache down\n" };
+	local *Fn::BrokenCache::set = sub { die "cache full\n" };
+	ok(!defined(Object::Configure::_cache_fetch($broken, 'k')), 'dying get() is a miss');
+	Object::Configure::_cache_store($broken, 'k', $fake, {});
+	like($warnings[0] // '', prefix_re("$MSG{cache_get}cache down"), 'get failure reported');
+	like($warnings[1] // '', prefix_re("$MSG{cache_set}cache full"), 'set failure reported');
 
 	done_testing();
 };

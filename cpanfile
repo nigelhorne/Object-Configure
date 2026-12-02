@@ -4,6 +4,8 @@ requires 'perl', '5.026';
 
 requires 'Carp';
 requires 'Config::Abstraction', '0.38';
+requires 'Cwd';
+requires 'Digest::SHA';   # cache keys
 requires 'File::Spec';
 requires 'File::stat';
 requires 'IPC::System::Simple';   # Needed by autodie's :system (via :all)
@@ -14,6 +16,7 @@ requires 'Params::Get', '0.13';
 requires 'Readonly';
 requires 'Return::Set';
 requires 'Scalar::Util';
+requires 'Storable';   # dclone of cached settings
 requires 'Time::HiRes';
 requires 'autodie';
 requires 'mro';
@@ -39,6 +42,7 @@ on 'test' => sub {
 	requires 'Test::Without::Module';
 	requires 'YAML::XS';
 	recommends 'BSD::Resource';   # t/edge_cases.t skips the EMFILE subtest without it
+	recommends 'CHI';   # t/integration.t skips the real-cache subtest without it
 	recommends 'Test::Memory::Cycle';   # t/function.t skips without it
 	recommends 'Test::Permissions';   # t/edge_cases.t skips one subtest without it
 };

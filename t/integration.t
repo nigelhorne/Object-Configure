@@ -2045,4 +2045,48 @@ subtest 'Hot reload: universal, ancestor and own files are all re-merged' => sub
 	done_testing();
 };
 
+# #############################################################################
+# Opt-in config file cache, end to end (real CHI)
+# #############################################################################
+
+{
+	package Cached::Base;	## no critic (ProhibitMultiplePackages)
+	sub new { my ($class, $params) = @_; return bless { %{$params} }, $class }
+	package Cached::Child;	## no critic (ProhibitMultiplePackages)
+	our @ISA = ('Cached::Base');
+}
+
+# Strategy: objects built through instantiate() with a CHI cache must match
+# objects built without one, on the first call, on a cached call, after a
+# file is edited and after the class's environment variable changes.
+subtest 'Cache: results identical to uncached configure(), and kept fresh' => sub {
+	plan skip_all => 'CHI not installed' unless eval { require CHI; 1 };
+
+	my $dir   = tempdir(CLEANUP => 1);
+	my $child = File::Spec->catfile($dir, 'cached-child.yml');
+	create_test_config($dir, 'cached-base.yml',  "Cached__Base:\n  a: base\n  shared: base\n");
+	create_test_config($dir, 'cached-child.yml', "Cached__Child:\n  b: child\n  shared: child\n");
+
+	local %Object::Configure::_object_registry = ();
+	my $cache = CHI->new(driver => 'RawMemory', global => 0);
+	my $both  = sub {
+		my %args = (class => 'Cached::Child', config_file => $child, logger => 'NULL');
+		my ($plain, $cached) = map { Object::Configure::instantiate(%args, %{$_}) } {}, { cache => $cache };
+		return [ map { join('/', map { $_ // 'undef' } @{$_}{qw(a b shared)}) } $plain, $cached ];
+	};
+
+	my $first = $both->();
+	is($first->[1], $first->[0], 'first call matches uncached');
+	is($both->()->[1], $first->[0], 'cached call matches uncached');
+
+	create_test_config($dir, 'cached-base.yml', "Cached__Base:\n  a: edited\n  shared: base\n");
+	my $edited = $both->();
+	is_deeply($edited, [ ('edited/child/child') x 2 ], 'edited ancestor file seen through the cache');
+
+	local $ENV{Cached__Child__b} = 'from env';
+	is_deeply($both->(), [ ('edited/from env/child') x 2 ], 'changed environment variable seen through the cache');
+
+	done_testing();
+};
+
 done_testing();
