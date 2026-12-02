@@ -1,6 +1,15 @@
 Revision history for Object::Configure - Runtime Configuration for an Object
 
 0.27
+	[ Incompatible Changes ]
+	- Config files larger than 16K (16384 bytes) are now refused.
+	  configure() croaks with "config file is too large (SIZE bytes;
+	  the limit is 16384 bytes)" before parsing the file, and a hot
+	  reload of a file that has grown past the limit warns and keeps
+	  the object's current settings.  This applies to ancestor class
+	  files and universal.yml too.  If you keep large data in a config
+	  file, move it to a separate file and put its path in the config.
+
 	[ Bug Fixes ]
 	- instantiate() no longer dies with the internal message
 	  "register_object: Usage ($class, $obj)" (or "$obj must be a

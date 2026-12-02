@@ -28,6 +28,12 @@ Readonly my $POLL_SLEEP      => 0.1;   # seconds between waitpid polls in disabl
 Readonly my $KILL_TIMEOUT    => 5;     # seconds before SIGKILL escalation after SIGTERM
 Readonly my $DEFAULT_INTERVAL => 10;   # default hot-reload poll interval in seconds
 
+# Largest config file, in bytes, that will be read.  Real config files are a
+# few hundred bytes; 8K is generous, and 16K leaves headroom.  A bigger file is
+# almost certainly a mistake (a log or data file named by accident) or an
+# attempt to make every load and every hot reload parse a huge document.
+Readonly my $MAX_CONFIG_FILE_SIZE => 16 * 1024;
+
 # Matches any path segment that is exactly ".." (anchored start, slash, or end).
 # Catches: ../foo  foo/../bar  foo/..  and leading ../
 # Used in two places; kept as a constant so both guards are always in sync.
@@ -220,6 +226,13 @@ C<::> with hyphens (C<->):
 
 The file is searched for in the directory of the C<config_file> argument, then in
 any directories listed in C<config_dirs>.
+
+=head2 Config file size limit
+
+Config files must be small.  Any config file larger than 16K (16384 bytes)
+is refused before it is parsed: C<configure()> croaks, and a hot reload
+warns and keeps the object's current settings.  This applies to every file
+that would be read, including ancestor class files and C<universal.yml>.
 
 =head2 Section key naming inside the config file
 
@@ -491,6 +504,10 @@ the locale's text for C<ENOENT> when the file does not exist, and for C<EACCES>
 when it exists but cannot be read.  Check the path and permissions, or add
 C<config_dirs>.
 
+=item * C<CLASS: FILE: config file is too large (SIZE bytes; the limit is 16384 bytes)> --
+a config file that would be read (the primary file, an ancestor's file or
+C<universal.yml>) is larger than 16K.  See L</Config file size limit>.
+
 =item * C<Warning: Can't load configuration from FILE: DETAIL> --
 L<Config::Abstraction> rejected the file (typically a YAML/JSON syntax error).
 This is a warning, not fatal; C<configure()> continues with an empty config.
@@ -742,6 +759,11 @@ sub configure {
 		foreach my $config_info (@config_files_to_load) {
 			my $cfg_file    = $config_info->{file};
 			my $cfg_class   = $config_info->{class};
+
+			# Refuse an oversized file before any parser sees it
+			if(my $size = _config_too_large($cfg_file)) {
+				croak("$original_class: $cfg_file: config file is too large ($size bytes; the limit is $MAX_CONFIG_FILE_SIZE bytes)");
+			}
 			my $section_name = $cfg_class;
 			$section_name =~ s/::/__/g;
 
@@ -1245,6 +1267,11 @@ exception text.
 the object's C<_config_files>, C<_config_file> or C<config_file> key contains a
 C<..> segment, for example because the object was tampered with.  The file is
 not read.
+
+=item * C<Object::Configure: _reload_object_config: FILE: config file is too large (SIZE bytes; the limit is 16384 bytes)> --
+the object's config file has grown past 16K since it was loaded.  It is not
+read and the object keeps its current settings.  See
+L</Config file size limit>.
 
 =back
 
@@ -1818,6 +1845,13 @@ sub _reload_object_config {
 
 	return unless $config_file && -f $config_file;
 
+	# This runs from a signal handler, so an oversized file is reported, not
+	# fatal; the object keeps its current settings
+	if(my $size = _config_too_large($config_file)) {
+		carp(__PACKAGE__, ": _reload_object_config: $config_file: config file is too large ($size bytes; the limit is $MAX_CONFIG_FILE_SIZE bytes)");
+		return 0;
+	}
+
 	my $config = Config::Abstraction->new(
 		config_file => $config_file,
 		env_prefix  => "${class}__"
@@ -1859,6 +1893,20 @@ sub _reload_object_config {
 
 	# Success means usable settings were read; every failure above returned false
 	return $new_params ? 1 : 0;
+}
+
+# Purpose:   Enforce $MAX_CONFIG_FILE_SIZE before a config file is parsed.
+# Entry:     $file is a path that exists (it has already passed -r or -f).
+# Exit:      Returns the file's size in bytes if it exceeds the limit, else 0.
+#            Character devices and directories report a small or zero size
+#            (-s on /dev/urandom is 0) and so are not refused here.
+# Side:      One stat() call; may set $! (callers localise it).
+sub _config_too_large {
+	my ($file) = @_;
+
+	my $size = -s $file;
+
+	return (defined($size) && $size > $MAX_CONFIG_FILE_SIZE) ? $size : 0;
 }
 
 # Purpose:   Ask Config::Abstraction for one section's settings, and insist on a

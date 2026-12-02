@@ -18,6 +18,8 @@ use Test::Returns;
 
 Readonly my $VERY_DEEP_RECURSION => 50;   # nested hash depth for stack-pressure test
 Readonly my $LARGE_PARAM_COUNT   => 500;  # number of params for DoS resilience test
+Readonly my $LARGE_KEY_COUNT     => 500;  # keys in the large (but allowed) config file
+Readonly my $MAX_CONFIG_SIZE     => 16 * 1024;	# mirrors $MAX_CONFIG_FILE_SIZE in the module
 
 # Robustness-suite tunables (see the "Robustness suite" block near the end)
 Readonly my $SENTINEL        => 'caller_value_kept';	# proves caller keys survive
@@ -44,6 +46,7 @@ Readonly my %MSG => (
 	reload_failed => 'Failed to reload config for object: ',
 	callback_code => 'Object::Configure::enable_hot_reload: callback must be a code reference',
 	cb_failed     => 'Object::Configure: hot reload callback failed: ',
+	too_large     => 'config file is too large (',
 	no_chain      => 'Object::Configure: Cannot chain to non-code USR1 handler: main::no_such_handler',
 );
 
@@ -242,9 +245,10 @@ subtest 'Edge case: Very large config file' => sub {
 
 	my $temp_dir = tempdir(CLEANUP => 1);
 
-	# Generate large config with 1000 keys
+	# Generate a large config (500 keys, about 10K) that is still under the
+	# 16K config-file size limit; files over the limit are tested further down
 	my $large_config = "---\nTest__Large:\n";
-	for my $i (1..1000) {
+	for my $i (1..$LARGE_KEY_COUNT) {
 		$large_config .= "  key_$i: value_$i\n";
 	}
 	create_test_config($temp_dir, 'large.yml', $large_config);
@@ -256,7 +260,7 @@ subtest 'Edge case: Very large config file' => sub {
 
 	ok(defined($result), 'Large config loaded');
 	is($result->{key_1}, 'value_1', 'First key loaded');
-	is($result->{key_1000}, 'value_1000', 'Last key loaded');
+	is($result->{"key_$LARGE_KEY_COUNT"}, "value_$LARGE_KEY_COUNT", 'Last key loaded');
 };
 
 subtest 'Edge case: Config with very long string values' => sub {
@@ -1835,6 +1839,100 @@ subtest 'Resource limits: huge caller values pass through by reference' => sub {
 	is($result->{list}, \@big_array,  'Large array not copied');
 	is($result->{blob}, \$big_string, 'Large string not copied');
 	cmp_ok($elapsed, '<', $FAST_FAIL_LIMIT, 'configure() fast with huge values');
+};
+
+# Helper: write a YAML config of exactly $size bytes for section $section.
+# The settings come first; a trailing comment line pads to the exact size.
+sub create_sized_config {
+	my ($dir, $filename, $section, $size) = @_;
+	my $body = "---\n${section}:\n  k: v\n";
+	my $pad  = $size - length($body) - length("#\n");
+	die "size $size too small for a padded config" if $pad < 0;
+	return create_test_config($dir, $filename, $body . '#' . ('x' x $pad) . "\n");
+}
+
+# Size limit (16K): files are refused before any parser sees them.
+# Hostile inputs / failure states covered:
+#   exactly 16384 bytes (allowed: the limit is inclusive),
+#   16385 bytes (one over: refused with the documented croak),
+#   an oversized file reached through config_dirs,
+#   an oversized ANCESTOR file next to a small child file,
+#   a file that grows past the limit after load (hot reload must carp, not die,
+#   and leave the object's settings alone).
+subtest 'Size limit: config file at exactly the limit is loaded' => sub {
+	plan tests => 2;
+
+	my $dir  = tempdir(CLEANUP => 1);
+	my $path = create_sized_config($dir, 'edge-atlimit.yml', 'Edge__AtLimit', $MAX_CONFIG_SIZE);
+	is(-s $path, $MAX_CONFIG_SIZE, 'Fixture is exactly at the limit');
+
+	my $result = Object::Configure::configure('Edge::AtLimit', { config_file => $path });
+	is($result->{k}, 'v', 'File of exactly the limit is read');
+};
+
+subtest 'Size limit: one byte over the limit croaks with an explicit size error' => sub {
+	plan tests => 3;
+
+	my $dir  = tempdir(CLEANUP => 1);
+	my $over = $MAX_CONFIG_SIZE + 1;
+	my $path = create_sized_config($dir, 'edge-over.yml', 'Edge__Over', $over);
+
+	my $parsed = 0;
+	my $guard  = mock_scoped('Config::Abstraction::new' => sub { $parsed++; return });
+
+	throws_ok {
+		Object::Configure::configure('Edge::Over', { config_file => $path });
+	} qr/\AEdge::Over: \Q$path\E: \Q$MSG{too_large}\E$over bytes; the limit is $MAX_CONFIG_SIZE bytes\)/,
+		'Explicit size-limit croak naming the class, file, size and limit';
+	is($parsed, 0, 'The oversized file never reached the parser');
+
+	throws_ok {
+		Object::Configure::configure('Edge::Over', {
+			config_file => 'edge-over.yml', config_dirs => [ $dir ],
+		});
+	} qr/\Q$MSG{too_large}\E/, 'Also refused when found through config_dirs';
+};
+
+subtest 'Size limit: an oversized ancestor file is refused too' => sub {
+	plan tests => 1;
+
+	my $dir = tempdir(CLEANUP => 1);
+	{
+		no strict 'refs';	## no critic (ProhibitNoStrict)
+		@{'Edge::SizeChild::ISA'} = ('Edge::SizeBase');
+	}
+	create_sized_config($dir, 'edge-sizebase.yml', 'Edge__SizeBase', $MAX_CONFIG_SIZE + 1);
+	my $child = create_test_config($dir, 'edge-sizechild.yml', "Edge__SizeChild:\n  k: v\n");
+
+	throws_ok {
+		Object::Configure::configure('Edge::SizeChild', { config_file => $child });
+	} qr/edge-sizebase\.yml: \Q$MSG{too_large}\E/, 'Ancestor file over the limit croaks';
+};
+
+subtest 'Size limit: file grown past the limit is refused on hot reload' => sub {
+	plan tests => 4;
+
+	my $dir  = tempdir(CLEANUP => 1);
+	my $path = create_test_config($dir, 'edge-grow.yml', "Edge__Grow:\n  k: small\n");
+	my $obj  = bless { k => 'small', _config_file => $path }, 'Edge::Grow';
+
+	create_sized_config($dir, 'edge-grow.yml', 'Edge__Grow', $MAX_CONFIG_SIZE + 1);
+	diag('grown file size: ', -s $path) if $ENV{TEST_VERBOSE};
+
+	local %Object::Configure::_object_registry = (
+		'Edge::Grow' => [ do { my $r = \$obj; $r } ],
+	);
+
+	my $count;
+	warning_like {
+		$count = Object::Configure::reload_config();
+	} qr/_reload_object_config: \Q$path\E: \Q$MSG{too_large}\E/, 'Carp, not croak, from the reload path';
+	is($count, 0, 'Refused reload is not counted');
+	is($obj->{k}, 'small', 'Object keeps its previous settings');
+	lives_ok {
+		local $SIG{__WARN__} = sub { };	# the carp is asserted above
+		Object::Configure::_reload_object_config($obj);
+	} 'Direct call never dies';
 };
 
 done_testing();

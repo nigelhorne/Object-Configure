@@ -162,6 +162,13 @@ My::Parent::Class  =>  my-parent-class.yml
 The file is searched for in the directory of the `config_file` argument, then in
 any directories listed in `config_dirs`.
 
+### Config File Size Limit
+
+Config files must be small.  Any config file larger than 16K (16384 bytes)
+is refused before it is parsed: `configure()` croaks, and a hot reload
+warns and keeps the object's current settings.  This applies to every file
+that would be read, including ancestor class files and `universal.yml`.
+
 ### Section Key Naming Inside the Config File
 
 Inside the YAML (or JSON or conf) file, the section key uses double underscores in
@@ -412,6 +419,9 @@ digit as the first character of a `::`-component, a newline, or a semicolon).
 the locale's text for `ENOENT` when the file does not exist, and for `EACCES`
 when it exists but cannot be read.  Check the path and permissions, or add
 `config_dirs`.
+- `CLASS: FILE: config file is too large (SIZE bytes; the limit is 16384 bytes)` --
+a config file that would be read (the primary file, an ancestor's file or
+`universal.yml`) is larger than 16K.  See ["Config file size limit"](#config-file-size-limit).
 - `Warning: Can't load configuration from FILE: DETAIL` --
 [Config::Abstraction](https://metacpan.org/pod/Config%3A%3AAbstraction) rejected the file (typically a YAML/JSON syntax error).
 This is a warning, not fatal; `configure()` continues with an empty config.
@@ -772,6 +782,10 @@ exception text.
 the object's `_config_files`, `_config_file` or `config_file` key contains a
 `..` segment, for example because the object was tampered with.  The file is
 not read.
+- `Object::Configure: _reload_object_config: FILE: config file is too large (SIZE bytes; the limit is 16384 bytes)` --
+the object's config file has grown past 16K since it was loaded.  It is not
+read and the object keeps its current settings.  See
+["Config file size limit"](#config-file-size-limit).
 
 #### API Specification
 
