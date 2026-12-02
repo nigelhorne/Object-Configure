@@ -1968,4 +1968,81 @@ subtest 'Teardown at exit: previous handler restored, later handlers kept' => su
 	done_testing();
 };
 
+# #############################################################################
+# Hot reload re-merges every file, end to end
+# #############################################################################
+
+{
+	package Merge::Base;	## no critic (ProhibitMultiplePackages)
+	sub new { my ($class, $params) = @_; return bless { %{$params} }, $class }
+	package Merge::Child;	## no critic (ProhibitMultiplePackages)
+	our @ISA = ('Merge::Base');
+}
+
+# Strategy: three objects built by instantiate() over universal.yml, an
+# ancestor file and the class's own file.  Each step edits files and sends a
+# real SIGUSR1 (a direct reload_config() call on Windows, which has no
+# SIGUSR1), then checks every object:
+#   1. edits to universal.yml and the ancestor's file now take effect, with
+#      the child's file still winning where keys overlap;
+#   2. the same with Config::Abstraction's reload() unavailable (pre-0.44);
+#   3. a deleted ancestor file is skipped and the rest are re-merged: a key
+#      only it set keeps its last value (a3); a key it shared with a lower
+#      file falls back to that file (shared: universal).
+subtest 'Hot reload: universal, ancestor and own files are all re-merged' => sub {
+	my $dir = tempdir(CLEANUP => 1);
+	my %file = (
+		universal => 'universal.yml',
+		base      => 'merge-base.yml',
+		child     => 'merge-child.yml',
+	);
+	my $write = sub {
+		my ($tag) = @_;
+		create_test_config($dir, $file{universal}, "UNIVERSAL:\n  u: u$tag\n  shared: universal\n");
+		create_test_config($dir, $file{base},      "Merge__Base:\n  a: a$tag\n  shared: base\n");
+		create_test_config($dir, $file{child},     "Merge__Child:\n  c: c$tag\n");
+	};
+	$write->(1);
+
+	local $SIG{USR1} = 'DEFAULT' unless $^O eq $ITEST{windows};
+	local $Object::Configure::_original_usr1_handler;
+	local $Object::Configure::_usr1_guard;
+	local %Object::Configure::_object_registry = ();
+	local %Object::Configure::_config_watchers = ();
+	local %Object::Configure::_config_sources  = ();
+	local $Object::Configure::_config_abstraction_can_reload = $Object::Configure::_config_abstraction_can_reload;
+
+	my @objs = map {
+		Object::Configure::instantiate(class => 'Merge::Child', config_file => File::Spec->catfile($dir, $file{child}))
+	} 1 .. $ITEST{instances};
+	my $state = sub { [ map { join('/', map { $_ // 'undef' } @{$_}{qw(u a c shared)}) } @objs ] };
+	is_deeply($state->(), [ ('u1/a1/c1/base') x $ITEST{instances} ], 'initial merge');
+
+	my $reload = sub {
+		my ($expect, $label) = @_;
+		if($^O eq $ITEST{windows}) {
+			Object::Configure::reload_config();
+		} else {
+			kill('USR1', $$);
+		}
+		ok(wait_until(sub { $state->()->[-1] eq $expect }, $ITEST{signal_wait}), "$label: reload seen");
+		is_deeply($state->(), [ ($expect) x $ITEST{instances} ], "$label: every object updated");
+		verbose_diag("$label: " . explain($state->()));
+	};
+
+	$write->(2);
+	$reload->('u2/a2/c2/base', 'with reload()');
+
+	$Object::Configure::_config_abstraction_can_reload = 0;
+	$write->(3);
+	$reload->('u3/a3/c3/base', 'without reload()');
+
+	unlink(File::Spec->catfile($dir, $file{base})) or die "unlink: $!";
+	create_test_config($dir, $file{universal}, "UNIVERSAL:\n  u: u4\n  shared: universal\n");
+	create_test_config($dir, $file{child},     "Merge__Child:\n  c: c4\n");
+	$reload->('u4/a3/c4/universal', 'ancestor file deleted');
+
+	done_testing();
+};
+
 done_testing();

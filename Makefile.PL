@@ -65,6 +65,11 @@ WriteMakefile(
 	META_MERGE => {	# https://perldoc.perl.org/CPAN::Meta::Spec
 		'meta-spec' => { version => 2 },
 		prereqs => {
+			runtime => {
+				recommends => {
+					'Config::Abstraction' => 0.44,	# hot reload refreshes kept parsers with reload()
+				},
+			},
 			test => {
 				recommends => {
 					'Test::Memory::Cycle' => 0,	# t/function.t skips without it

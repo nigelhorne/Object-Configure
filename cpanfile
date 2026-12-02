@@ -17,6 +17,7 @@ requires 'Scalar::Util';
 requires 'Time::HiRes';
 requires 'autodie';
 requires 'mro';
+recommends 'Config::Abstraction', '0.44';   # hot reload refreshes kept parsers with reload()
 
 on 'configure' => sub {
 	requires 'ExtUtils::MakeMaker', '6.64';   # Minimum version for TEST_REQUIRES

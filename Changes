@@ -11,6 +11,19 @@ Revision history for Object::Configure - Runtime Configuration for an Object
 	  file, move it to a separate file and put its path in the config.
 
 	[ Enhancements ]
+	- Hot reload now re-reads every file an object was configured from
+	  (universal.yml, ancestor class files and its own files) and merges
+	  them base-first, as configure() did.  Previously only the most
+	  specific file was re-read, so edits to an ancestor's file or to
+	  universal.yml triggered a reload but were ignored until restart.
+	  configure() records the section each file was read with in a new
+	  _config_sections key, parallel to _config_files.  Objects built by
+	  hand without it keep the old behaviour.
+	- Each config file is parsed once per reload, however many objects
+	  use it, instead of once per object.  The parsers are kept between
+	  reloads and refreshed with Config::Abstraction's reload() when it
+	  is available (0.44 and later, now a recommended dependency); with
+	  0.38 to 0.43 a new parser is built each time, as before.
 	- SIGUSR1 is shared properly with other code (daisy chaining).  A
 	  handler that was in $SIG{USR1} before the first object was
 	  registered is now always called after Object::Configure's own
@@ -28,6 +41,14 @@ Revision history for Object::Configure - Runtime Configuration for an Object
 	  restore_signal_handlers() still restores unconditionally.
 
 	[ Bug Fixes ]
+	- Security (Windows): the path-traversal check on config_file (and on
+	  config_path and hot-reload paths) could be bypassed on Windows.
+	  Windows treats \ as a separator and strips trailing dots and
+	  spaces from each path component, so "...", ".. " and "..\x.yml"
+	  all reach the parent directory, but only "../" with exactly two
+	  dots was refused.  On Windows those forms are now refused too.
+	  Unix is unchanged: there "..." and backslashes are ordinary
+	  filename characters.
 	- instantiate() no longer dies with the internal message
 	  "register_object: Usage ($class, $obj)" (or "$obj must be a
 	  blessed reference") when the class's new() returns undef or an

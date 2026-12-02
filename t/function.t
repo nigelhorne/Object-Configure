@@ -1235,19 +1235,23 @@ subtest 'configure() - NEG: non-arrayref config_dirs croaks with the exact messa
 
 # Strategy: each ".." form must be refused, naming the class as written
 # (My::Trav, not My__Trav).  Look-alikes that are NOT traversal ('..hidden',
-# 'a..b', '...') must get past the guard and fail only because they do not
-# exist, so the guard is shown to be neither too weak nor too broad.
+# 'a..b', and on Unix '...') must get past the guard and fail only because
+# they do not exist, so the guard is shown to be neither too weak nor too
+# broad.  On Windows a '...' segment opens '..' (trailing dots are stripped),
+# so there it moves to the refused list.
 subtest 'configure() - NEG: path traversal refused; look-alikes are not' => sub {
-	my $class = 'My::Trav';
+	my $class     = 'My::Trav';
+	my $dots      = '/nonexistent/.../x.yml';
+	my $windows   = ($^O eq $CFG{windows});
 
-	foreach my $path ('../etc/passwd', 'a/../../b.yml', 'conf/..', '..', '/etc/app/../../shadow') {
+	foreach my $path ('../etc/passwd', 'a/../../b.yml', 'conf/..', '..', '/etc/app/../../shadow', ($windows ? ($dots) : ())) {
 		throws_ok { Object::Configure::configure($class, { config_file => $path }) }
 			croak_re("${class}$MSG{traversal}$path"), "refused: $path";
 	}
 
 	local $! = ENOENT;
 	my $enoent = "$!";
-	foreach my $path ('/nonexistent/..hidden.yml', '/nonexistent/a..b/c.yml', '/nonexistent/.../x.yml') {
+	foreach my $path ('/nonexistent/..hidden.yml', '/nonexistent/a..b/c.yml', ($windows ? () : ($dots))) {
 		throws_ok { Object::Configure::configure($class, { config_file => $path }) }
 			croak_re("${class}: ${path}: $enoent"), "not traversal, just missing: $path";
 	}
@@ -2194,6 +2198,121 @@ subtest 'register_object() handler - failing reload still chains' => sub {
 	lives_ok { $installed->($CFG{signal_name}) } 'failing reload does not escape the handler';
 	like($warnings[0] // '', prefix_re("$MSG{hot_failed}reload broke"), 'failure reported');
 	is_deeply(\@received, [ $CFG{signal_name} ], 'previous handler still called');
+
+	done_testing();
+};
+
+# =============================================================================
+# Hot reload: kept parsers and full re-merge (white box)
+# =============================================================================
+
+# Strategy: one case per shape of object.  configure()'s parallel
+# _config_files/_config_sections give every file with its own section; files
+# without sections (hand-built objects) or with a length mismatch fall back
+# to the most specific file and the object's own section; a scalar
+# _config_file, then config_file, come next; no file at all gives nothing.
+subtest '_reload_sources() - every object shape' => sub {
+	my $class = 'Fn__Src';
+	my @cases = (
+		[ 'parallel lists',   { _config_files => [ 'b.yml', 'c.yml' ], _config_sections => [ 'Fn__Base', 'Fn__Src' ] },
+			[ [ 'b.yml', 'Fn__Base' ], [ 'c.yml', 'Fn__Src' ] ] ],
+		[ 'no sections',      { _config_files => [ 'b.yml', 'c.yml' ] },                                       [ [ 'c.yml', $class ] ] ],
+		[ 'length mismatch',  { _config_files => [ 'b.yml', 'c.yml' ], _config_sections => [ 'Fn__Base' ] },  [ [ 'c.yml', $class ] ] ],
+		[ 'scalar file',      { _config_file => 'p.yml', config_file => 'q.yml' },                              [ [ 'p.yml', $class ] ] ],
+		[ 'config_file only', { config_file => 'q.yml' },                                                       [ [ 'q.yml', $class ] ] ],
+		[ 'nothing',          {},                                                                               [] ],
+	);
+	plan tests => scalar(@cases);
+
+	foreach my $case (@cases) {
+		my ($label, $hash, $expect) = @{$case};
+		is_deeply(Object::Configure::_reload_sources(bless({ %{$hash} }, 'Fn::Src'), $class), $expect, $label);
+	}
+};
+
+# Strategy: count parser construction and reload() calls.  Without a pass
+# hash every call builds a new parser and the cache is left alone; with one,
+# the first call in a pass builds (or reloads) and later calls in the same
+# pass reuse it; a new pass reloads in place on Config::Abstraction >= 0.44,
+# and builds afresh when reload() is unavailable.
+subtest '_source_settings() - once per pass, reload() or the 0.38 fallback' => sub {
+	my $dir  = tempdir(CLEANUP => 1);
+	my $file = create_test_config($dir, 'fn-src.yml', "Fn__Src:\n  k: v\n");
+
+	my ($news, $reloads) = (0, 0);
+	my $real_new = \&Config::Abstraction::new;
+	my $guard = mock_scoped(
+		'Config::Abstraction::new'    => sub { $news++; return $real_new->(@_) },
+		'Config::Abstraction::reload' => sub { $reloads++; return $_[0] },
+	);
+	local %Object::Configure::_config_sources = ();
+	local $Object::Configure::_config_abstraction_can_reload = 1;
+
+	is(Object::Configure::_source_settings($file, 'Fn__Src')->{k}, 'v', 'no pass: settings read');
+	is(Object::Configure::_source_settings($file, 'Fn__Src')->{k}, 'v', 'no pass: read again');
+	is_deeply([ $news, $reloads, scalar(keys %Object::Configure::_config_sources) ], [ 2, 0, 0 ],
+		'no pass: a new parser each time, cache untouched');
+
+	($news, $reloads) = (0, 0);
+	my %pass;
+	Object::Configure::_source_settings($file, 'Fn__Src', \%pass) for 1 .. 3;
+	is_deeply([ $news, $reloads ], [ 1, 0 ], 'first pass: one parser for three calls');
+	is(scalar(keys %Object::Configure::_config_sources), 1, 'parser kept');
+
+	%pass = ();
+	Object::Configure::_source_settings($file, 'Fn__Src', \%pass) for 1 .. 3;
+	is_deeply([ $news, $reloads ], [ 1, 1 ], 'second pass: kept parser reloaded once');
+
+	local $Object::Configure::_config_abstraction_can_reload = 0;
+	%pass = ();
+	Object::Configure::_source_settings($file, 'Fn__Src', \%pass) for 1 .. 3;
+	is_deeply([ $news, $reloads ], [ 2, 1 ], 'without reload(): one new parser per pass');
+
+	done_testing();
+};
+
+# Strategy: reload() rolls back and dies when the file is broken.  That must
+# be reported with the documented warning, add nothing to this reload, and
+# drop the parser so the next pass parses afresh.
+subtest '_refresh_source() - a failing reload() is reported and dropped' => sub {
+	my $dir  = tempdir(CLEANUP => 1);
+	my $file = create_test_config($dir, 'fn-fail.yml', "Fn__Fail:\n  k: v\n");
+
+	local %Object::Configure::_config_sources = ();
+	local $Object::Configure::_config_abstraction_can_reload = 1;
+	my %pass;
+	Object::Configure::_source_settings($file, 'Fn__Fail', \%pass);
+
+	my $guard = mock_scoped('Config::Abstraction::reload' => sub { die "bad yaml\n" });
+	my @warnings;
+	local $SIG{__WARN__} = sub { push @warnings, @_ };
+	%pass = ();
+	my $settings = Object::Configure::_source_settings($file, 'Fn__Fail', \%pass);
+
+	ok(!defined($settings), 'nothing read from the failed file');
+	like($warnings[0] // '', prefix_re("$MSG{cant_load}$file: bad yaml"), 'failure reported');
+	is(scalar(keys %Object::Configure::_config_sources), 0, 'parser dropped');
+
+	done_testing();
+};
+
+# Strategy: a reload pass prunes parsers that no live object used, so the
+# cache cannot outgrow the set of files registered objects depend on.
+subtest 'reload_config() - prunes parsers no live object uses' => sub {
+	my $dir  = tempdir(CLEANUP => 1);
+	my $file = create_test_config($dir, 'fn-prune.yml', "Fn__Prune:\n  k: v\n");
+
+	local %Object::Configure::_object_registry = ();
+	local %Object::Configure::_config_sources  = ('/gone.yml' . "\0" . 'Fn__Gone' => bless({}, 'Config::Abstraction'));
+	my $obj = bless { _config_files => [ $file ], _config_sections => [ 'Fn__Prune' ] }, 'Fn::Prune';
+	Object::Configure::register_object('Fn::Prune', $obj);
+
+	is(Object::Configure::reload_config(), 1, 'object reloaded');
+	is_deeply([ keys %Object::Configure::_config_sources ], [ "$file\0Fn__Prune" ], 'only the live parser is kept');
+
+	undef $obj;
+	Object::Configure::reload_config();
+	is(scalar(keys %Object::Configure::_config_sources), 0, 'object gone: parser pruned');
 
 	done_testing();
 };

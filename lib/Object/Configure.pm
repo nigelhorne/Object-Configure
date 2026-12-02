@@ -36,8 +36,14 @@ Readonly my $MAX_CONFIG_FILE_SIZE => 16 * 1024;
 
 # Matches any path segment that is exactly ".." (anchored start, slash, or end).
 # Catches: ../foo  foo/../bar  foo/..  and leading ../
-# Used in two places; kept as a constant so both guards are always in sync.
+# Used through _is_path_traversal() so every guard stays in sync.
 Readonly my $RE_PATH_TRAVERSAL => qr{(?:\A|/)\.\.(?:/|\z)};
+
+# Windows also accepts \ as a separator, and strips trailing dots and spaces
+# from every path component, so "...", ".. " and ". .." all open "..".  Any
+# component made only of dots and spaces that holds two or more dots is
+# therefore a way up the tree there.  (On Unix those are ordinary names.)
+Readonly my $RE_PATH_TRAVERSAL_WIN32 => qr{(?:\A|[/\\])(?=[. ]*\.[. ]*\.)[. ]+(?:[/\\]|\z)};
 
 # Extensions tried, in order, when looking for an ancestor's config file.
 # The primary file's own extension is always tried first (see _config_candidates).
@@ -69,6 +75,17 @@ our $_original_usr1_handler;
 # restore_signal_handlers) runs its DESTROY, which puts the previous handler
 # back if ours is still the live one.
 our $_usr1_guard;
+
+# Config::Abstraction objects kept between hot reloads, one per loaded file
+# and section ("FILE\0SECTION" => object).  Filled and pruned only by
+# reload_config(), so it holds parsers for files that registered objects use,
+# and nothing for programs that never reload.
+our %_config_sources = ();
+
+# Config::Abstraction gained reload() in 0.44.  With an older one, each
+# reload builds a new parser instead.  A package variable (not Readonly) so
+# tests can exercise the fallback on a newer Config::Abstraction.
+our $_config_abstraction_can_reload = Config::Abstraction->can('reload') ? 1 : 0;
 
 =head1 NAME
 
@@ -450,7 +467,10 @@ call it from inside a signal handler or a timing-sensitive loop.
 =head2 config_file must be developer-controlled
 
 The C<config_file> path is validated against directory traversal (C<../>) but is
-not otherwise restricted.  It must always be a developer-supplied path, never raw
+not otherwise restricted.  On Windows, C<\> also counts as a separator, and any
+path component made only of dots and spaces with two or more dots (C<...>,
+C<.. >) is refused too, because Windows strips trailing dots and spaces and
+would open C<..>.  It must always be a developer-supplied path, never raw
 user input.
 
 =head1 SUBROUTINES/METHODS
@@ -515,7 +535,12 @@ A hashref containing all merged configuration keys plus:
 loaded.
 
 =item * C<_config_files> -- arrayref of every config file that was loaded (only if
-at least one was loaded).
+at least one was loaded), base class first.
+
+=item * C<_config_sections> -- arrayref running parallel to C<_config_files>:
+the section each file was read with (C<UNIVERSAL>, C<My__Base>, ...).  Hot
+reload uses it to re-merge every file exactly as C<configure()> did.  Set
+together with C<_config_files>, and only by C<configure()>.
 
 =back
 
@@ -531,8 +556,10 @@ C<$class> contains characters not allowed in a Perl package name (for example, a
 digit as the first character of a C<::>-component, a newline, or a semicolon).
 
 =item * C<CLASS: config_file contains path traversal sequences: FILE> --
-C<config_file> contains a C<..> segment (e.g., C<../../etc/passwd>).  The
-C<config_file> argument must always be a developer-controlled path.
+C<config_file> contains a C<..> segment (e.g., C<../../etc/passwd>), or on
+Windows any segment Windows would treat as C<..> (C<...>, C<.. >, and C<\>
+separators).  The C<config_file> argument must always be a developer-controlled
+path.
 
 =item * C<CLASS: FILE: OS-ERROR> --
 C<config_file> is not readable and no C<config_dirs> (or an empty list) were supplied.  OS-ERROR is
@@ -709,7 +736,7 @@ sub configure {
 	# config key.  The ".." guard blocks the traversal vector; direct absolute paths to
 	# system files remain the caller's responsibility (document: config_file must be
 	# developer-controlled, never raw user input).
-	if(defined($config_file) && $config_file =~ $RE_PATH_TRAVERSAL) {
+	if(defined($config_file) && _is_path_traversal($config_file)) {
 		croak("$original_class: config_file contains path traversal sequences: $config_file");
 	}
 
@@ -852,14 +879,14 @@ sub configure {
 		# SECURITY (S1 extension - config_path traversal + taint):
 		# config_path arrives from Config::Abstraction, which reads %ENV.  Under
 		# taint mode (-T) the value is tainted; any syscall with a tainted argument
-		# is fatal.  Apply the same $RE_PATH_TRAVERSAL guard as config_file (above)
+		# is fatal.  Apply the same traversal guard as config_file (above)
 		# before any filesystem probe, so the two guards stay in sync.
 		# Exploit: ClassName__config_path=../../etc/shadow causes the hot-reload watcher
 		# to stat() and track an arbitrary system file, leaking mtime changes via SIGUSR1.
 		if($params->{config_path}) {
 			croak(__PACKAGE__, ': config_path contains path traversal sequences: ',
 				$params->{config_path})
-				if $params->{config_path} =~ $RE_PATH_TRAVERSAL;
+				if _is_path_traversal($params->{config_path});
 			$_config_file_stats{ $params->{config_path} } = stat($params->{config_path})
 				if -f $params->{config_path};
 		}
@@ -883,8 +910,13 @@ sub configure {
 	# loaded, so instantiate() does not register objects for a missing file
 	$params->{_config_file} = $primary_file
 		if defined($primary_file) && !exists($params->{_config_file});
-	$params->{_config_files} = [ map { $_->{file} } @config_files_to_load ]
-		if @config_files_to_load && !exists($params->{_config_files});
+	# _config_sections runs parallel to _config_files: the section each file was
+	# read with, so a hot reload can re-merge every file exactly as here.  Both
+	# are set together, or not at all, so the two lists always line up.
+	if(@config_files_to_load && !exists($params->{_config_files})) {
+		$params->{_config_files}    = [ map { $_->{file} } @config_files_to_load ];
+		$params->{_config_sections} = [ map { $_->{class} =~ s/::/__/gr } @config_files_to_load ];
+	}
 
 	# Re-attach stashed coderefs/objects.  An empty slice assignment changes
 	# nothing, so no "if %stashed_values" guard is needed.
@@ -1279,7 +1311,20 @@ not counted.
 
 =over 4
 
-=item * Reads config files from disk for each registered object.
+=item * Re-reads every file an object was configured from (C<universal.yml>,
+ancestor files and its own files) and merges them base-first, as
+C<configure()> did, so an edit to any of them takes effect.  A file that has
+been deleted is skipped: a key only it set keeps its last value, and a key it
+shared with another file takes that file's value.
+
+=item * Each file is parsed once per reload, however many objects use it.
+The parsers are kept between reloads and refreshed with
+L<Config::Abstraction>'s C<reload()> (0.44 and later); with an older
+Config::Abstraction a new parser is built each time.  Parsers no live
+registered object uses are discarded at the end of each reload.
+
+=item * An object without C<_config_sections> (built by hand rather than by
+C<configure()>) re-reads only its most specific file, with its own section.
 
 =item * Updates non-private keys (those not starting with C<_>) in-place on
 each live object.
@@ -1296,10 +1341,15 @@ object; other objects are still processed.
 
 =head3 Error messages
 
-Both are warnings; neither stops the remaining objects being reloaded, and
-neither object is counted.
+All are warnings; none stops the remaining objects being reloaded, and an
+object that cannot be reloaded is not counted.
 
 =over 4
+
+=item * C<Warning: Can't load configuration from FILE: DETAIL> --
+a kept parser's C<reload()> failed (Config::Abstraction keeps the previous
+settings and reports why).  That file adds nothing to this reload, and is
+parsed afresh next time.
 
 =item * C<Failed to reload config for object: ERROR> --
 re-reading an object's file died (for example, the parser threw).  ERROR is the
@@ -1337,6 +1387,10 @@ sub reload_config {
 	local $!;
 	my $reloaded_count = 0;
 
+	# Files refreshed during this pass: each one is re-read once, however
+	# many registered objects use it
+	my %pass;
+
 	foreach my $class_key (keys %_object_registry) {
 		my $objects = $_object_registry{$class_key};
 
@@ -1349,7 +1403,7 @@ sub reload_config {
 				eval {
 					# Only count objects that actually had a config file to re-read,
 					# so the return value matches its documented meaning
-					$reloaded_count++ if _reload_object_config($obj);
+					$reloaded_count++ if _reload_object_config($obj, \%pass);
 				};
 				if($@) {
 					carp("Failed to reload config for object: $@");
@@ -1359,6 +1413,9 @@ sub reload_config {
 
 		delete $_object_registry{$class_key} unless @$objects;
 	}
+
+	# A parser that no live object asked for in this pass is no longer needed
+	delete @_config_sources{ grep { !$pass{$_} } keys %_config_sources };
 
 	return $reloaded_count;
 }
@@ -1927,50 +1984,49 @@ sub _file_changed {
 #            reload_config() uses this to count real reloads.
 # Side:      Reads from disk. Calls $obj->_on_config_reload if the method exists.
 sub _reload_object_config {
-	my $obj = $_[0];
+	my ($obj, $pass) = @_;
 
 	return unless blessed($obj);
 
-	my $class          = ref($obj);
-	my $original_class = $class;
-	$class =~ s/::/__/g;
+	my $original_class = ref($obj);
+	(my $class = $original_class) =~ s/::/__/g;
 
-	# Prefer the most-specific (last) file from the full list; fall back to scalar key
-	my $config_file;
-	# ref() eq 'ARRAY' already implies a true value, so no separate truth test
-	if(ref($obj->{_config_files}) eq 'ARRAY' && @{ $obj->{_config_files} }) {
-		$config_file = $obj->{_config_files}[-1];
-	} else {
-		$config_file = $obj->{_config_file} || $obj->{config_file};
-	}
+	my $sources = _reload_sources($obj, $class);
 
 	# SECURITY (S1 - path traversal): an attacker who modifies $obj->{_config_file}
 	# (e.g., via a deserialization gadget or a malicious config merge) can redirect
 	# hot-reload to read arbitrary system files.  Reject paths with ".." segments here
-	# so that even a corrupted object cannot force a traversal read.
+	# so that even a corrupted object cannot force a traversal read.  One bad path
+	# refuses the whole reload: the object has been tampered with.
 	# Must come BEFORE the -f check so traversal paths for non-existent files are also rejected.
-	if($config_file && $config_file =~ $RE_PATH_TRAVERSAL) {
+	if(my $bad = first { _is_path_traversal($_->[0]) } @{$sources}) {
 		carp(__PACKAGE__, ': _reload_object_config: refusing path with traversal sequences: ',
-			$config_file);
+			$bad->[0]);
 		return;
 	}
 
-	return unless $config_file && -f $config_file;
+	# A file deleted since it was loaded is skipped; its values stay on the object
+	my @present = grep { -f $_->[0] } @{$sources};
+	return unless @present;
 
 	# This runs from a signal handler, so an oversized file is reported, not
 	# fatal; the object keeps its current settings
-	if(my $size = _config_too_large($config_file)) {
-		carp(__PACKAGE__, ": _reload_object_config: $config_file: config file is too large ($size bytes; the limit is $MAX_CONFIG_FILE_SIZE bytes)");
-		return 0;
+	foreach my $source (@present) {
+		if(my $size = _config_too_large($source->[0])) {
+			carp(__PACKAGE__, ": _reload_object_config: $source->[0]: config file is too large ($size bytes; the limit is $MAX_CONFIG_FILE_SIZE bytes)");
+			return 0;
+		}
 	}
 
-	my $config = Config::Abstraction->new(
-		config_file => $config_file,
-		env_prefix  => "${class}__"
-	);
+	# Re-merge base-first, as configure() did, so edits to an ancestor's file or
+	# universal.yml take effect too.  A file that cannot be read adds nothing.
+	my $new_params;
+	foreach my $source (@present) {
+		my $settings = _source_settings(@{$source}, $pass) or next;
+		$new_params = _deep_merge($new_params, $settings);
+	}
 
 	# A non-hash result means nothing could be read: leave the object alone
-	my $new_params = $config ? _section_settings($config, $class, {}) : undef;
 	return 0 unless $new_params;
 
 	foreach my $key (keys %$new_params) {
@@ -2006,6 +2062,103 @@ sub _reload_object_config {
 
 	# Every failure returned 0 above, so reaching here means success
 	return 1;
+}
+
+# Purpose:   List the files a hot reload re-reads for one object, each with
+#            the section it is read with.
+# Entry:     $obj is a blessed hashref; $class is its class in section form.
+# Exit:      Returns an arrayref of [FILE, SECTION] pairs, base-first; empty
+#            when the object names no file.
+#            With _config_sections from configure() (same length as
+#            _config_files), every file is re-read with its own section.
+#            Without it (an object built by hand, or before 0.27), only the
+#            most specific file is re-read, with the object's own section.
+# Side:      None.
+sub _reload_sources {
+	my ($obj, $class) = @_;
+
+	my ($files, $sections) = @{$obj}{qw(_config_files _config_sections)};
+
+	# ref() eq 'ARRAY' already implies a true value, so no separate truth test
+	if(ref($files) eq 'ARRAY' && @{$files}) {
+		if(ref($sections) eq 'ARRAY' && @{$sections} == @{$files}) {
+			return [ grep { $_->[0] } map { [ $files->[$_], $sections->[$_] ] } 0 .. $#{$files} ];
+		}
+		return $files->[-1] ? [ [ $files->[-1], $class ] ] : [];
+	}
+
+	my $file = $obj->{_config_file} || $obj->{config_file};
+	return $file ? [ [ $file, $class ] ] : [];
+}
+
+# Purpose:   Read one file's settings for one section during a hot reload.
+# Entry:     $file exists; $section is the section name (My__Class).
+#            $pass is the hashref reload_config() shares between all objects
+#            in one pass, or undef for a one-off call.
+# Exit:      Returns the settings hashref, or undef if nothing usable was read.
+# Side:      With $pass: keeps the parser in %_config_sources and refreshes it
+#            at most once per pass (reload() on Config::Abstraction >= 0.44,
+#            otherwise a new parser), so N objects sharing a file read it once.
+#            Without $pass: always a new parser, and %_config_sources is not
+#            touched.  A die from Config::Abstraction->new propagates (the
+#            caller reports it); a failed reload() is reported here.
+sub _source_settings {
+	my ($file, $section, $pass) = @_;
+
+	my $config;
+	if($pass) {
+		my $key = join("\0", $file, $section);
+		$config = $_config_sources{$key};
+		if(!$pass->{$key}++) {
+			$config = _refresh_source($config, $file, $section);
+			if($config) {
+				$_config_sources{$key} = $config;
+			} else {
+				delete $_config_sources{$key};
+			}
+		}
+	} else {
+		$config = _refresh_source(undef, $file, $section);
+	}
+
+	return $config ? _section_settings($config, $section, {}) : undef;
+}
+
+# Purpose:   Bring a parser up to date with its file.
+# Entry:     $config is the parser kept from an earlier pass, or undef.
+# Exit:      Returns an up-to-date Config::Abstraction object, or undef.
+#            An existing parser is refreshed in place with reload() when
+#            Config::Abstraction has it; otherwise a new parser is built.
+#            reload() keeps the old settings and dies if the file is now
+#            broken: that is reported, and undef returned, so the file adds
+#            nothing to this reload and is parsed afresh next time.
+# Side:      Reads $file; may carp.
+sub _refresh_source {
+	my ($config, $file, $section) = @_;
+
+	if($config && $_config_abstraction_can_reload) {
+		local $@;
+		return $config if eval { $config->reload(); 1 };
+		carp("Warning: Can't load configuration from $file: $@");
+		return;
+	}
+
+	return Config::Abstraction->new(
+		config_file => $file,
+		env_prefix  => "${section}__"
+	);
+}
+
+# Purpose:   The one path-traversal test, shared by every guard.
+# Entry:     $path is a defined string.
+# Exit:      True if $path could reach a parent directory on this platform.
+#            $^O is read at call time (not load time) so the Windows rules
+#            can be tested on any platform by localising $^O.
+# Side:      None.
+sub _is_path_traversal {
+	my ($path) = @_;
+
+	return $path =~ ($^O eq $OS_WINDOWS ? $RE_PATH_TRAVERSAL_WIN32 : $RE_PATH_TRAVERSAL);
 }
 
 # Purpose:   Enforce $MAX_CONFIG_FILE_SIZE before a config file is parsed.
@@ -2179,11 +2332,15 @@ C<@ISA>.  This module appends C<UNIVERSAL> manually so that C<universal.yml> is
 always discovered.  If a future Perl version changes this behaviour the guard
 (C<any { $_ eq 'UNIVERSAL' }>) remains correct.
 
-=item * B<Hot reload re-reads only the most specific file.>  C<reload_config()>
-reads the last entry of C<_config_files> (the object's own class file) with the
-object's own section.  Edits to an ancestor's file or to C<universal.yml> do
-trigger C<SIGUSR1>, but their values are not re-merged.  Restart the program,
-or re-run C<configure()>, to pick up those changes.
+=item * B<Hot reload does not re-apply caller values or environment-only
+settings.>  It re-merges the object's config files (each still honours its
+environment variables), but the values passed to C<configure()> and settings
+that came only from environment variables, with no file, are not
+re-evaluated.
+
+=item * B<Hot reload keeps one parser per file in memory.>  For as long as a
+registered object uses a file, its parsed contents stay in memory, so that
+later reloads can refresh it in place.
 
 =item * B<Keys removed from a config file stay on the object.>  Reload only adds
 and overwrites keys; it never deletes a key that has disappeared from the file.
@@ -2358,14 +2515,23 @@ These are checked one partition at a time by F<t/logic.t>.
     forall result in N:
         result = |{obj in flatten(ran _object_registry) |
                    obj != empty
-                   obj._config_file in dom ConfigFiles}|
+                   Merged(obj) != empty}|
         (forall obj in flatten(ran _object_registry):
-            obj != empty AND obj._config_file in dom ConfigFiles =>
-                (forall k in dom ConfigFiles(obj._config_file):
+            obj != empty AND Merged(obj) != empty =>
+                (forall k in dom Merged(obj):
                     k NOT in PrivateKeys =>
-                        obj(k)@post = ConfigFiles(obj._config_file)(k)))
+                        obj(k)@post = Merged(obj)(k)))
+        dom _config_sources@post =
+            {(f, s) | exists obj live: (f, s) in Sources(obj), f exists}
 
     where PrivateKeys = {k | k starts with '_'}
+          Sources(obj) = zip(obj._config_files, obj._config_sections)
+                         if both present and of equal length,
+                         else <(last(obj._config_files) or obj._config_file,
+                                 section(class(obj)))>
+          Merged(obj)  = (+) over (f, s) in Sources(obj), f exists, base-first:
+                             Section(ConfigFiles(f), s)
+          and each (f, s) is read at most once per call
 
 =head2 register_object
 

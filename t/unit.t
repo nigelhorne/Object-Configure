@@ -60,6 +60,7 @@ my %ledger = (
 	# reload_config() warnings
 	msg_reload_failed           => 'Failed to reload config for object: ERROR',
 	msg_reload_traversal        => 'Object::Configure: _reload_object_config: refusing path with traversal sequences: PATH',
+	msg_reload_cant_load        => q{Warning: Can't load configuration from FILE: DETAIL (on reload)},
 
 	# register_object() messages, including its SIGUSR1 handler's warnings
 	msg_register_usage          => 'Object::Configure::register_object: Usage ($class, $obj)',
@@ -83,6 +84,9 @@ my %ledger = (
 	ret_disable_void            => 'disable_hot_reload() returns nothing and clears watcher state',
 	ret_reload_count            => 'reload_config() returns the count of reloaded objects',
 	ret_reload_zero             => 'reload_config() returns 0 when nothing was reloaded',
+	ret_reload_ancestors        => 'reload re-merges ancestor files, not just the most specific one',
+	ret_reload_shared_parse     => 'a file shared by several objects is parsed once per reload',
+	ret_reload_fallback         => 'reload works without Config::Abstraction::reload() (pre-0.44)',
 	ret_register_void           => 'register_object() returns nothing',
 	ret_register_chain          => 'SIGUSR1 handler runs reload, callback, then the previous handler',
 	ret_register_named_chain    => 'a previous handler given as a sub name is called',
@@ -648,6 +652,7 @@ Readonly my %CFG => (
 	windows        => 'MSWin32',
 	null_logger    => 'NULL',
 	info_keys      => [ qw(current_usr1 hot_reload_active original_usr1 watcher_pid) ],
+	shared_objects => 3,	# objects sharing the same config files in the reload tests
 );
 
 # The exact text of every message, as the POD documents it
@@ -1212,6 +1217,67 @@ subtest 'register_object() - teardown restores the previous handler politely' =>
 		undef $Object::Configure::_usr1_guard;
 		covered('ret_teardown_on_top', is($SIG{USR1}, $on_top, 'handler installed on top is left alone'));
 	}
+
+	done_testing();
+};
+
+# ---------------------------------------------------------------------------
+# reload_config() - full re-merge and kept parsers
+# ---------------------------------------------------------------------------
+
+# Strategy: build objects through configure() over a two-level hierarchy,
+# then drive reload_config() directly (no signals, so this runs everywhere).
+# Proves, one behaviour each: an edit to the ancestor's file now reaches the
+# object; three objects sharing two files cost two parsers per pass; without
+# Config::Abstraction::reload() (pre-0.44) values still update; a reload()
+# that dies is reported with the documented warning and not counted.
+@Unit::SrcChild::ISA = ('Unit::SrcBase');
+
+subtest 'reload_config() - ancestors re-merged, files parsed once per pass' => sub {
+	my $dir   = tempdir(CLEANUP => 1);
+	my $base  = create_test_config($dir, 'unit-srcbase.yml',  "Unit__SrcBase:\n  a: base1\n");
+	my $child = create_test_config($dir, 'unit-srcchild.yml', "Unit__SrcChild:\n  b: child1\n");
+
+	local %Object::Configure::_object_registry = ();
+	local %Object::Configure::_config_sources  = ();
+	local $Object::Configure::_config_abstraction_can_reload = $Object::Configure::_config_abstraction_can_reload;
+
+	my @objs = map {
+		my $obj = bless Object::Configure::configure('Unit::SrcChild', { config_file => $child }), 'Unit::SrcChild';
+		Object::Configure::register_object('Unit::SrcChild', $obj);
+		$obj;
+	} 1 .. $CFG{shared_objects};
+
+	my $news = 0;
+	my $real_new = \&Config::Abstraction::new;
+	my $guard = mock_scoped('Config::Abstraction::new' => sub { $news++; return $real_new->(@_) });
+
+	create_test_config($dir, 'unit-srcbase.yml',  "Unit__SrcBase:\n  a: base2\n");
+	create_test_config($dir, 'unit-srcchild.yml', "Unit__SrcChild:\n  b: child2\n");
+	my $count = Object::Configure::reload_config();
+	my $ok = is($count, $CFG{shared_objects}, 'every object reloaded');
+	$ok = is_deeply([ map { "$_->{a}/$_->{b}" } @objs ], [ ('base2/child2') x $CFG{shared_objects} ],
+		'ancestor and own file both re-applied') && $ok;
+	covered('ret_reload_ancestors', $ok);
+	covered('ret_reload_shared_parse', is($news, 2, 'two files: two parsers, however many objects'));
+
+	$Object::Configure::_config_abstraction_can_reload = 0;
+	create_test_config($dir, 'unit-srcbase.yml', "Unit__SrcBase:\n  a: base3\n");
+	Object::Configure::reload_config();
+	covered('ret_reload_fallback', is($objs[0]{a}, 'base3', 'without reload(): new parsers, values still update'));
+
+	$Object::Configure::_config_abstraction_can_reload = 1;
+	undef $guard;
+	my $die = mock_scoped('Config::Abstraction::reload' => sub { die "rollback\n" });
+	my @warnings;
+	{
+		local $SIG{__WARN__} = sub { push @warnings, @_ };
+		$count = Object::Configure::reload_config();
+	}
+	$ok = ok((grep { /\A\Q$MSG{cant_load}\E.*: rollback/ } @warnings), 'failed reload() reported');
+	$ok = is($count, 0, 'and not counted') && $ok;
+	$ok = is($objs[0]{a}, 'base3', 'object keeps its values') && $ok;
+	covered('msg_reload_cant_load', $ok);
 
 	done_testing();
 };

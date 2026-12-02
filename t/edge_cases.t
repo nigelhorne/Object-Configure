@@ -1301,12 +1301,17 @@ subtest 'Input: non-arrayref config_dirs croaks; undef is accepted' => sub {
 };
 
 # Hostile inputs covered (config_file traversal): bare "..", trailing "/..",
-# leading "../", embedded "/../".  Near misses that are NOT traversal ("...",
-# "..foo", "foo..") must get the ordinary missing-file error instead, so the
-# guard is neither too weak nor too broad.
+# leading "../", embedded "/../".  Near misses that are NOT traversal ("..foo",
+# "foo..", and on Unix "...") must get the ordinary missing-file error
+# instead, so the guard is neither too weak nor too broad.
+# Windows strips trailing dots and spaces from each path component, so there
+# "..." and ".. " open ".." and are traversal; "\" is a separator too.
+# (Regression: CI run 46924771185 found "..." loading the parent directory.)
 subtest 'Security: traversal guard is exact (no false negatives or positives)' => sub {
-	my @traversal = ('..', 'conf/..', '../conf.yml', 'a/../b.yml');
-	my @near_miss = ('...', '..foo', 'foo..');
+	my $windows   = ($^O eq 'MSWin32');
+	my @traversal = ('..', 'conf/..', '../conf.yml', 'a/../b.yml',
+		($windows ? ('...', '.. ', '..\\conf.yml', 'a\\..\\b.yml', 'a/.../b.yml') : ()));
+	my @near_miss = ('..foo', 'foo..', ($windows ? () : ('...')));
 	plan tests => @traversal + @near_miss;
 
 	local $! = ENOENT;
@@ -1936,6 +1941,43 @@ subtest 'Size limit: file grown past the limit is refused on hot reload' => sub 
 		local $SIG{__WARN__} = sub { };	# the carp is asserted above
 		Object::Configure::_reload_object_config($obj);
 	} 'Direct call never dies';
+};
+
+# Security: the Windows traversal rules, checked on every platform by
+# localising $^O (the guard reads it at call time).  Hostile inputs: every
+# all-dots-and-spaces component with two or more dots, with / and \
+# separators, at the start, middle and end.  Allowed: a single dot, dotted
+# names, a drive-letter path.  The same inputs on Unix: only true ".."
+# segments with "/" separators are traversal.
+subtest 'Security: Windows traversal rules (simulated on any platform)' => sub {
+	my %windows = (
+		traversal => [ '..', '...', '.. ', '. ..', '.. .', '..\\x.yml', 'a\\..\\b', 'a\\...', 'a/.../b', "..\\\\" ],
+		allowed   => [ '.', '. ', './a', '.\\a', '.hidden', 'a.b', 'a...b', '..foo', 'foo..', 'c:\\cfg\\app.yml' ],
+	);
+	my %unix = (
+		traversal => [ '..', '../a', 'a/../b', 'a/..' ],
+		allowed   => [ '...', '.. ', '. ..', '..\\x.yml', 'a\\..\\b', 'a/.../b', '..foo', 'foo..' ],
+	);
+	plan tests => 2;
+
+	my @wrong;
+	for my $case ([ 'MSWin32', \%windows ], [ 'linux', \%unix ]) {
+		my ($os, $table) = @{$case};
+		local $^O = $os;
+		push @wrong, map { "$os: '$_' not rejected" }
+			grep { !Object::Configure::_is_path_traversal($_) } @{ $table->{traversal} };
+		push @wrong, map { "$os: '$_' wrongly rejected" }
+			grep { Object::Configure::_is_path_traversal($_) } @{ $table->{allowed} };
+	}
+	diag(join("\n", @wrong)) if @wrong && $ENV{TEST_VERBOSE};
+	is_deeply(\@wrong, [], 'Every input classified correctly on both platforms');
+
+	{
+		local $^O = 'MSWin32';
+		throws_ok {
+			Object::Configure::configure('Edge::WinTrav', { config_file => '...' });
+		} qr/\Q$MSG{traversal}\E/, 'configure() refuses "..." on Windows before any probe';
+	}
 };
 
 done_testing();

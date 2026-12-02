@@ -378,7 +378,10 @@ call it from inside a signal handler or a timing-sensitive loop.
 ### Config\_File Must Be Developer-Controlled
 
 The `config_file` path is validated against directory traversal (`../`) but is
-not otherwise restricted.  It must always be a developer-supplied path, never raw
+not otherwise restricted.  On Windows, `\` also counts as a separator, and any
+path component made only of dots and spaces with two or more dots (`...`,
+`.. `) is refused too, because Windows strips trailing dots and spaces and
+would open `..`.  It must always be a developer-supplied path, never raw
 user input.
 
 ## Subroutines/Methods
@@ -427,7 +430,11 @@ A hashref containing all merged configuration keys plus:
 (the full path when it was found through `config_dirs`).  Absent if no file was
 loaded.
 - `_config_files` -- arrayref of every config file that was loaded (only if
-at least one was loaded).
+at least one was loaded), base class first.
+- `_config_sections` -- arrayref running parallel to `_config_files`:
+the section each file was read with (`UNIVERSAL`, `My__Base`, ...).  Hot
+reload uses it to re-merge every file exactly as `configure()` did.  Set
+together with `_config_files`, and only by `configure()`.
 
 #### Error Messages
 
@@ -437,8 +444,10 @@ at least one was loaded).
 `$class` contains characters not allowed in a Perl package name (for example, a
 digit as the first character of a `::`-component, a newline, or a semicolon).
 - `CLASS: config_file contains path traversal sequences: FILE` --
-`config_file` contains a `..` segment (e.g., `../../etc/passwd`).  The
-`config_file` argument must always be a developer-controlled path.
+`config_file` contains a `..` segment (e.g., `../../etc/passwd`), or on
+Windows any segment Windows would treat as `..` (`...`, `.. `, and `\`
+separators).  The `config_file` argument must always be a developer-controlled
+path.
 - `CLASS: FILE: OS-ERROR` --
 `config_file` is not readable and no `config_dirs` (or an empty list) were supplied.  OS-ERROR is
 the locale's text for `ENOENT` when the file does not exist, and for `EACCES`
@@ -786,7 +795,18 @@ not counted.
 
 #### Side Effects
 
-- Reads config files from disk for each registered object.
+- Re-reads every file an object was configured from (`universal.yml`,
+ancestor files and its own files) and merges them base-first, as
+`configure()` did, so an edit to any of them takes effect.  A file that has
+been deleted is skipped: a key only it set keeps its last value, and a key it
+shared with another file takes that file's value.
+- Each file is parsed once per reload, however many objects use it.
+The parsers are kept between reloads and refreshed with
+[Config::Abstraction](https://metacpan.org/pod/Config%3A%3AAbstraction)'s `reload()` (0.44 and later); with an older
+Config::Abstraction a new parser is built each time.  Parsers no live
+registered object uses are discarded at the end of each reload.
+- An object without `_config_sections` (built by hand rather than by
+`configure()`) re-reads only its most specific file, with its own section.
 - Updates non-private keys (those not starting with `_`) in-place on
 each live object.
 - Logs `Configuration reloaded for CLASS` through the object's logger,
@@ -797,9 +817,13 @@ object; other objects are still processed.
 
 #### Error Messages
 
-Both are warnings; neither stops the remaining objects being reloaded, and
-neither object is counted.
+All are warnings; none stops the remaining objects being reloaded, and an
+object that cannot be reloaded is not counted.
 
+- `Warning: Can't load configuration from FILE: DETAIL` --
+a kept parser's `reload()` failed (Config::Abstraction keeps the previous
+settings and reports why).  That file adds nothing to this reload, and is
+parsed afresh next time.
 - `Failed to reload config for object: ERROR` --
 re-reading an object's file died (for example, the parser threw).  ERROR is the
 exception text.
@@ -1073,11 +1097,14 @@ not include `UNIVERSAL` in its output unless `UNIVERSAL` appears explicitly in
 `@ISA`.  This module appends `UNIVERSAL` manually so that `universal.yml` is
 always discovered.  If a future Perl version changes this behaviour the guard
 (`any { $_ eq 'UNIVERSAL' }`) remains correct.
-- **Hot reload re-reads only the most specific file.**  `reload_config()`
-reads the last entry of `_config_files` (the object's own class file) with the
-object's own section.  Edits to an ancestor's file or to `universal.yml` do
-trigger `SIGUSR1`, but their values are not re-merged.  Restart the program,
-or re-run `configure()`, to pick up those changes.
+- **Hot reload does not re-apply caller values or environment-only
+settings.**  It re-merges the object's config files (each still honours its
+environment variables), but the values passed to `configure()` and settings
+that came only from environment variables, with no file, are not
+re-evaluated.
+- **Hot reload keeps one parser per file in memory.**  For as long as a
+registered object uses a file, its parsed contents stay in memory, so that
+later reloads can refresh it in place.
 - **Keys removed from a config file stay on the object.**  Reload only adds
 and overwrites keys; it never deletes a key that has disappeared from the file.
 - **The watcher sees only files known when it was forked.**
@@ -1247,14 +1274,23 @@ Post-condition:
 forall result in N:
     result = |{obj in flatten(ran _object_registry) |
                obj != empty
-               obj._config_file in dom ConfigFiles}|
+               Merged(obj) != empty}|
     (forall obj in flatten(ran _object_registry):
-        obj != empty AND obj._config_file in dom ConfigFiles =>
-            (forall k in dom ConfigFiles(obj._config_file):
+        obj != empty AND Merged(obj) != empty =>
+            (forall k in dom Merged(obj):
                 k NOT in PrivateKeys =>
-                    obj(k)@post = ConfigFiles(obj._config_file)(k)))
+                    obj(k)@post = Merged(obj)(k)))
+    dom _config_sources@post =
+        {(f, s) | exists obj live: (f, s) in Sources(obj), f exists}
 
 where PrivateKeys = {k | k starts with '_'}
+      Sources(obj) = zip(obj._config_files, obj._config_sections)
+                     if both present and of equal length,
+                     else <(last(obj._config_files) or obj._config_file,
+                             section(class(obj)))>
+      Merged(obj)  = (+) over (f, s) in Sources(obj), f exists, base-first:
+                         Section(ConfigFiles(f), s)
+      and each (f, s) is read at most once per call
 ```
 
 ### Register\_Object
