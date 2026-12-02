@@ -2089,4 +2089,118 @@ subtest 'Cache: results identical to uncached configure(), and kept fresh' => su
 	done_testing();
 };
 
+# #############################################################################
+# The watcher never signals a process that has no handler
+# #############################################################################
+
+# Child script: hot reload is started in an order that used to leave
+# SIGUSR1 unhandled, then a config file is edited.  Before the fix the
+# watcher's signal met Perl's default action and ended the child, so it
+# never wrote its output.
+my $ORDER_CHILD = <<'CHILD';
+use strict;
+use warnings;
+use Object::Configure;
+use Time::HiRes qw(sleep time);
+use POSIX ();
+
+my ($out, $mode, $file) = @ARGV;
+my $write = sub {
+	open(my $fh, '>', $file) or die "$file: $!";
+	print $fh "Order__Obj:\n  value: $_[0]\n";
+	close($fh);
+};
+$write->('first');
+
+my $obj = bless Object::Configure::configure('Order::Obj', { config_file => $file, logger => 'NULL' }), 'Order::Obj';
+my $callbacks = 0;
+my %report;
+
+if($mode eq 'parent_dies') {
+	# Die without running END blocks, so nothing stops the watcher: it must
+	# notice on its own that its parent has gone
+	Object::Configure::register_object('Order::Obj', $obj);
+	my $pid = Object::Configure::enable_hot_reload(interval => 1);
+	open(my $fh, '>', $out) or die "$out: $!";
+	print $fh "watcher\t$pid\n";
+	close($fh);
+	POSIX::_exit(0);
+}
+
+if($mode eq 'enable_first') {
+	# The watcher is started before any object is registered
+	Object::Configure::enable_hot_reload(interval => 1, callback => sub { $callbacks++ });
+	$report{handler} = ref(Object::Configure::get_signal_handler_info()->{current_usr1}) || 'none';
+	Object::Configure::register_object('Order::Obj', $obj);
+	sleep 1.5;
+	$write->('second, longer value');
+	my $deadline = time() + 6;
+	sleep 0.1 until $callbacks || time() > $deadline;
+} else {
+	# Restoring the handlers while the watcher runs
+	Object::Configure::register_object('Order::Obj', $obj);
+	my $pid = Object::Configure::enable_hot_reload(interval => 1);
+	Object::Configure::restore_signal_handlers();
+	$report{watcher} = kill(0, $pid) ? 'running' : 'stopped';
+	$write->('second, longer value');
+	sleep 2.5;
+}
+
+$report{survived} = 1;
+$report{callbacks} = $callbacks ? 'yes' : 'no';
+$report{value} = $obj->{value};
+Object::Configure::disable_hot_reload();
+open(my $fh, '>', $out) or die "$out: $!";
+print $fh map { "$_\t$report{$_}\n" } sort keys %report;
+close($fh);
+CHILD
+
+# Strategy: run each risky order in a child process, so that a regression
+# kills the child, not the test.  enable_hot_reload() before
+# register_object() must install the handler itself, and the edit must then
+# be reloaded; restore_signal_handlers() while watching must stop the
+# watcher, so the later edit sends nothing.
+subtest 'Hot reload: no ordering of calls lets SIGUSR1 end the program' => sub {
+	plan skip_all => 'SIGUSR1 not available on Windows' if $^O eq $ITEST{windows};
+
+	my $dir    = tempdir(CLEANUP => 1);
+	my $script = create_test_config($dir, 'order-child.pl', $ORDER_CHILD);
+	my %expect = (
+		enable_first => { survived => 1, handler => 'CODE', callbacks => 'yes', value => 'second, longer value' },
+		restore      => { survived => 1, watcher => 'stopped', callbacks => 'no', value => 'first' },
+	);
+	foreach my $mode (sort keys %expect) {
+		my $file  = File::Spec->catfile($dir, "order-obj-$mode.yml");
+		my $lines = run_child($script, [], $mode, $file);
+		verbose_diag("$mode: @{$lines}");
+		my %got = map { split /\t/, $_, 2 } @{$lines};
+		is_deeply(\%got, $expect{$mode}, "$mode: program survives the edit");
+	}
+
+	done_testing();
+};
+
+# Strategy: a program that dies abruptly (no END blocks, so no
+# disable_hot_reload()) leaves its watcher behind.  The watcher must see that
+# its parent has gone and exit within a poll or two.  Before the fix it ran
+# forever: it held this test's output pipe open, so prove hung, and it would
+# have sent SIGUSR1 to whatever process adopted it.  If it is still alive the
+# test fails and kills it, so a regression cannot hang the run.
+subtest 'Hot reload: an orphaned watcher exits on its own' => sub {
+	plan skip_all => 'SIGUSR1 not available on Windows' if $^O eq $ITEST{windows};
+
+	my $dir    = tempdir(CLEANUP => 1);
+	my $script = create_test_config($dir, 'order-child.pl', $ORDER_CHILD);
+	my $lines  = run_child($script, [], 'parent_dies', File::Spec->catfile($dir, 'order-obj-orphan.yml'));
+	my %got    = map { split /\t/, $_, 2 } @{$lines};
+	my $pid    = $got{watcher};
+
+	ok(defined($pid) && $pid =~ /\A\d+\z/ && $pid > 1, 'child started a watcher') or return;
+	my $gone = wait_until(sub { !kill(0, $pid) }, $ITEST{signal_wait});
+	ok($gone, 'watcher exited after its parent died');
+	kill('KILL', $pid) unless $gone;
+
+	done_testing();
+};
+
 done_testing();

@@ -63,6 +63,19 @@ Revision history for Object::Configure - Runtime Configuration for an Object
 	  restore_signal_handlers() still restores unconditionally.
 
 	[ Bug Fixes ]
+	- Calling enable_hot_reload() before any object was registered
+	  (with register_object() or instantiate()) left SIGUSR1 unhandled,
+	  so the first edit to a config file ended the program.
+	  enable_hot_reload() now installs the handler itself.
+	- restore_signal_handlers() now also stops the watcher.  Before, the
+	  watcher kept running, and its next SIGUSR1 met the restored
+	  handler; if that was DEFAULT, the program ended.
+	- The watcher process now exits when the program that started it
+	  dies without stopping it (POSIX::_exit, SIGKILL, a crash).  Before,
+	  it ran forever, and sent SIGUSR1 to whatever process adopted it
+	  (init, or a session manager such as systemd --user).  An orphaned
+	  watcher also kept inherited pipes open, which made a test harness
+	  wait forever.
 	- Security (Windows): the path-traversal check on config_file (and on
 	  config_path and hot-reload paths) could be bypassed on Windows.
 	  Windows treats \ as a separator and strips trailing dots and

@@ -8,22 +8,74 @@ Object::Configure - Runtime Configuration for an Object
 
 ## Description
 
-`Object::Configure` injects runtime configuration and logging into Perl class
-constructors.  It is a thin layer on top of [Config::Abstraction](https://metacpan.org/pod/Config%3A%3AAbstraction) (reads config
-files and environment variables) and [Log::Abstraction](https://metacpan.org/pod/Log%3A%3AAbstraction) (logging).
+`Object::Configure` lets the users of your Perl classes change how an object
+behaves by editing a settings file or setting an environment variable,
+without changing any code.  It also gives every object a logger.
 
-Call `configure($class, \%params)` at the start of your `new()` method.  It:
+It is a thin layer on top of two other modules: [Config::Abstraction](https://metacpan.org/pod/Config%3A%3AAbstraction), which
+reads settings files and environment variables, and [Log::Abstraction](https://metacpan.org/pod/Log%3A%3AAbstraction),
+which writes log messages.
 
-- 1. Walks `@ISA` and finds config files for every class in the inheritance chain.
-- 2. Merges those files, then overlays environment variables named `ClassName__key`.
-- 3. Creates a [Log::Abstraction](https://metacpan.org/pod/Log%3A%3AAbstraction) logger and stores it in `$params->{logger}`.
-- 4. Returns a hashref ready to pass to `bless`.
+You call `configure($class, \%params)` at the start of your class's `new()`
+method.  It:
 
-The module also provides optional hot-reload support: a background process watches
-config files and sends `SIGUSR1` to trigger an in-place update of registered objects
-without restarting the application.
+- 1. Finds the settings file for your class, and for every class your
+class inherits from (its parent classes, through `@ISA`).
+- 2. Merges those files, then applies any environment variables named
+`ClassName__key`.
+- 3. Creates a [Log::Abstraction](https://metacpan.org/pod/Log%3A%3AAbstraction) logger and puts it in the `logger` key.
+- 4. Returns a hash reference.  You pass it to `bless` to make your object.
 
-**Hot reload is not supported on Windows** (`SIGUSR1` does not exist there).
+The module can also do _hot reload_: a background process watches the
+settings files, and when one changes, every registered object is updated
+while the program keeps running.
+
+**Hot reload is not supported on Windows** (Windows has no `SIGUSR1` signal).
+
+### Words Used in This Document
+
+- **class** -- a Perl package that makes objects, such as `My::Module`.
+- **config file** (configuration file, settings file) -- a text file,
+usually YAML, that holds settings.  For example `timeout: 30`.
+- **section** -- the part of a config file that belongs to one class.
+Its name is the class name with `::` replaced by `__`
+(`My::Module` becomes `My__Module`).
+- **merge** -- combine two sets of settings into one.  When both have
+the same key, the one with higher priority wins.  See
+["Configuration resolution order"](#configuration-resolution-order).
+- **ancestor** -- a parent class, or a parent of a parent, and so on.
+`UNIVERSAL` is the ancestor of every Perl class.
+- **environment variable** -- a named value set outside the program,
+for example with `export NAME=value` in a Unix shell.
+- **logger** -- an object with methods such as `info()`, `warn()` and
+`error()` that records messages.
+- **signal** -- a short message the operating system delivers to a
+running program.  `SIGUSR1` is a signal with no fixed meaning; programs may
+use it for anything.  This module uses it to mean "reload your settings".
+- **signal handler** -- the code Perl runs when a signal arrives.  It is
+stored in `$SIG{USR1}`.
+- **watcher** -- a small background process, started by
+`enable_hot_reload()`, that checks the config files and sends `SIGUSR1`
+when one changes.
+- **registry** -- the list of objects that hot reload updates.  An
+object is added with `register_object()`.
+- **weak reference** -- a reference that does not keep an object
+alive.  The registry uses them, so registering an object never stops it
+from being freed.
+- **cache** -- an object that remembers results so that they do not
+have to be worked out again.  See ["Caching parsed config files"](#caching-parsed-config-files).
+
+### Before You Start
+
+- Perl 5.26 or later.
+- A parser for each config file format you use.  For YAML (`.yml`,
+`.yaml`) install [YAML::XS](https://metacpan.org/pod/YAML%3A%3AXS).  Without the right parser, a file is skipped
+with a warning.
+- For hot reload: a Unix-like system (Linux, macOS, the BSDs).
+- For the optional cache: a cache module such as [CHI](https://metacpan.org/pod/CHI).
+
+All functions are called with their full name, for example
+`Object::Configure::configure(...)`.  The module exports nothing.
 
 ## Synopsis
 
@@ -146,6 +198,58 @@ sub new {
 
 my $obj = My::Module->new;
 # $obj->{log_level} eq 'debug'   $obj->{timeout} == 120
+```
+
+### Example 6: Make Constructors Faster With a Cache
+
+```perl
+use CHI;
+use Object::Configure;
+
+# One cache for the whole program.  Each config file is then parsed
+# once, not once per object, until it (or the environment) changes.
+my $cache = CHI->new(driver => 'Memory', global => 1);
+
+package My::Request;
+
+sub new {
+    my ($class, %args) = @_;
+    my $params = Object::Configure::configure($class, {
+        %args,
+        config_file => '/etc/myapp/my-request.yml',
+        cache       => $cache,
+    });
+    return bless $params, $class;
+}
+```
+
+### Example 7: Capture Log Messages in a Test
+
+```perl
+use Test::More;
+
+my @log;
+my $obj = My::Module->new(logger => \@log);    # messages go into @log
+
+$obj->do_work;
+ok(scalar(@log), 'do_work logged something');
+
+# Or turn logging off completely:
+my $quiet = My::Module->new(logger => 'NULL');
+```
+
+### Example 8: Keep Your Own SIGUSR1 Handler Working
+
+```perl
+# Install your handler first ...
+$SIG{USR1} = sub { print "USR1 received\n" };
+
+# ... then register objects (My::Service from Example 4 calls
+# register_object()).  Object::Configure installs its own handler,
+# which reloads the objects and then calls yours.
+my $svc = My::Service->new(config_file => '/etc/myapp/service.yml');
+
+# When the program ends, your handler is put back in $SIG{USR1}.
 ```
 
 ## Configuration
@@ -319,6 +423,11 @@ without restarting the program.
 updates every registered object in-place.
 - 5. Your main program calls `disable_hot_reload()` on shutdown.
 
+Steps 1 and 2 may happen in either order: `enable_hot_reload()` installs
+the `SIGUSR1` handler itself if no object has been registered yet.  (Before
+version 0.27, starting the watcher first meant the first config edit ended
+the program, because nothing handled the signal.)
+
 ### Sharing SIGUSR1 With Other Code (Daisy Chaining)
 
 Object::Configure does not take `SIGUSR1` away from code that already uses it.
@@ -350,6 +459,52 @@ reload, so internal bookkeeping is safe.
 **Hot reload is not supported on Windows.**
 
 ## Common Pitfalls
+
+### Nested Settings Are Merged; Lists Are Replaced
+
+When two sources set the same key, what happens depends on the value:
+
+- **Two hashes** (nested settings) are merged key by key, at every level.
+- **Anything else** -- a string, a number, a list (array) or `undef` --
+replaces the lower-priority value completely.  Lists are never joined.
+
+```perl
+# Passed by the caller:        # In the config file:
+#   nested => { b => 2 }       #   nested:
+#   list   => [9, 9, 9]        #     a: 1
+#                              #   list: [1, 2]
+#
+# Result:
+#   nested => { a => 1, b => 2 }    (merged)
+#   list   => [1, 2]                (replaced, not [9, 9, 9, 1, 2])
+```
+
+### Undef Is a Value, Not "No Value"
+
+An empty value in a config file (`key: ~` or `key:` in YAML, `null` in
+JSON) sets the key to `undef`, and `undef` replaces whatever a
+lower-priority source gave, including the caller's value.  To keep the
+lower-priority value, leave the key out of the file completely.
+
+Passing `undef` as the whole second argument is fine: it is treated like
+`{}`.
+
+### The Section Name Must Match the Class Exactly
+
+Inside a config file, settings must be under a section named after the
+class, with `__` in place of `::` (`My__Module:`, not `My::Module:`).
+With any other name there is **no warning**: the class's settings are simply
+not applied, and the whole section may appear on the object as a single
+key with the section's name.
+
+### Do Not Set $SIG{USR1} to 'DEFAULT' While Hot Reload Is Running
+
+While the watcher runs, it sends `SIGUSR1` whenever a config file changes.
+Object::Configure's handler deals with it, but if other code later sets
+`$SIG{USR1} = 'DEFAULT'`, the next signal **ends the program**, because that
+is Perl's default action for `SIGUSR1`.  To turn hot reload off, call
+`restore_signal_handlers()` or `disable_hot_reload()` instead: they stop
+the watcher.
 
 ### A Hashref Logger Is Merged; Any Other Logger Always Wins
 
@@ -436,6 +591,46 @@ path component made only of dots and spaces with two or more dots (`...`,
 would open `..`.  It must always be a developer-supplied path, never raw
 user input.
 
+### The Cache Cannot See Brand-New Files
+
+With the `cache` argument, a cached result is checked against every file
+that was read to make it.  A file that did not exist then, and has been
+created since (such as a new `local.yaml`), is not noticed until the entry
+expires.  Give the cache an expiry time if this matters.  See
+["Caching parsed config files"](#caching-parsed-config-files).
+
+## Encoding
+
+Which text can contain non-ASCII characters (accented letters, other
+scripts, emoji), and in what form you get it back:
+
+- **Values in YAML and JSON config files** -- full UTF-8 is supported,
+including emoji.  Save the file as UTF-8.  The values you get back are Perl
+_character_ strings: `length()` counts characters, not bytes.  Other
+formats depend on the parser [Config::Abstraction](https://metacpan.org/pod/Config%3A%3AAbstraction) uses for them.
+- **Values in environment variables** -- any bytes are accepted, but
+they are **not decoded**.  You get the raw bytes, so `"caf\x{e9}"` set as
+UTF-8 arrives as 5 bytes, not 4 characters.  Decode them yourself if you
+need characters:
+
+    ```perl
+    use Encode qw(decode);
+    my $name = decode('UTF-8', $obj->{name});
+    ```
+
+- **Class names** -- ASCII only: letters, digits and `_`, separated by
+`::`, and each part must start with a letter or `_`.  Anything else is
+refused with an error.  Environment variable names are built from the class
+name, so they are ASCII too.
+- **Config file paths** (`config_file`, `config_dirs`) -- passed to
+the operating system unchanged, as bytes.  On Unix, non-ASCII names work if
+you pass them encoded the same way the file system stores them (usually
+UTF-8).  On Windows, use ASCII paths.
+- **Keys** (setting names) -- use ASCII.  Environment variables can
+only set ASCII keys, and hot reload compares keys exactly.
+- **Log messages** -- passed to [Log::Abstraction](https://metacpan.org/pod/Log%3A%3AAbstraction) unchanged; see its
+documentation for how it writes them.
+
 ## Subroutines/Methods
 
 No public routine changes the caller's `$@`, `$!` or `$_`, or disturbs a
@@ -456,26 +651,35 @@ ready to pass to `bless`.  This is the core function; call it at the start of yo
     start with a letter or underscore; each `::`-separated component must also start
     with a letter or underscore.  Digits, newlines, and shell metacharacters are rejected.
 
-- `\%params` (Optional, hashref; defaults to `{}`)
+- `$params` (Optional, hash reference; `undef` means `{}`)
 
-    Caller-supplied values.  These have the _lowest_ priority and are overridden by
-    config files and environment variables.  Recognized special keys:
+    Your own values for the object's settings, plus the special keys listed in
+    ["Keys of $params"](#keys-of-params).  Your values have the _lowest_ priority: config files
+    and environment variables override them.  The hash you pass is copied, never
+    changed.
 
-    - `config_file` (string, optional) -- path to the primary YAML/JSON/conf file.
-    - `config_dirs` (arrayref of strings, optional) -- additional directories to
-    search when `config_file` is a bare filename with no directory component.  A
-    directory that cannot be searched is skipped.  An empty list counts as none.
-    - `logger` (various, optional) -- see ["Logging"](#logging).
-    - `carp_on_warn` (boolean, optional, default 0) -- if true, the logger uses
-    `Carp::carp` instead of `warn`.
-    - `croak_on_error` (boolean, optional) -- passed to [Log::Abstraction](https://metacpan.org/pod/Log%3A%3AAbstraction) when
-    set, so that `$logger->error()` croaks.  When absent, Log::Abstraction's own
-    default applies (`error()` does not croak).  Ignored when you pass a ready-made
-    logger object.
-    - `cache` (object, optional) -- a cache for parsed config files, such as
-    a [CHI](https://metacpan.org/pod/CHI) object.  It must provide `get($key)` and `set($key, $value)`.  See
-    ["Caching parsed config files"](#caching-parsed-config-files).  Like any object argument it is also left in
-    the returned hash, so it reaches the object's constructor too.
+#### Keys of $Params
+
+Any key may be used.  These keys have a special meaning:
+
+- `config_file` (string, optional) -- path to the primary YAML/JSON/conf file.
+- `config_dirs` (arrayref of strings, optional) -- additional directories to
+search when `config_file` is a bare filename with no directory component.  A
+directory that cannot be searched is skipped.  An empty list counts as none.
+- `logger` (various, optional) -- see ["Logging"](#logging).
+- `carp_on_warn` (boolean, optional, default 0) -- if true, the logger uses
+`Carp::carp` instead of `warn`.
+- `croak_on_error` (boolean, optional) -- passed to [Log::Abstraction](https://metacpan.org/pod/Log%3A%3AAbstraction) when
+set, so that `$logger->error()` croaks.  When absent, Log::Abstraction's own
+default applies (`error()` does not croak).  Ignored when you pass a ready-made
+logger object.
+- `cache` (object, optional) -- a cache for parsed config files, such as
+a [CHI](https://metacpan.org/pod/CHI) object.  It must provide `get($key)` and `set($key, $value)`.  See
+["Caching parsed config files"](#caching-parsed-config-files).  Like any object argument it is also left in
+the returned hash, so it reaches the object's constructor too.
+
+Code references and objects you pass (other than `logger`) are never read
+as settings: they are returned exactly as given.
 
 #### Returns
 
@@ -536,24 +740,30 @@ brackets: `config_dirs => ['/etc/myapp']`.
 warnings: the cache itself died.  The file is parsed as if there were no
 cache, so a cache outage slows `configure()` down but never breaks it.
 
-#### API Specification
+#### Api Specification
 
 ##### Input
 
 ```perl
-schema => {
+{
     class => {
         type        => 'string',
-        required    => 1,
+        optional    => 0,
+        matches     => qr/\A[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*\z/,
         description => 'Fully-qualified Perl class name',
-        pattern     => qr/\A[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*\z/,
     },
     params => {
         type        => 'hashref',
         optional    => 1,
-        default     => {},
-        description => 'Caller-supplied defaults (lowest priority)',
-        schema => {
+        description => 'Caller-supplied values (lowest priority); undef means {}',
+    },
+}
+```
+
+##### Keys of Params
+
+```perl
+{
             config_file => {
                 type        => 'string',
                 optional    => 1,
@@ -586,8 +796,6 @@ schema => {
                 optional    => 1,
                 description => 'Cache for parsed config files (e.g. CHI)',
             },
-        },
-    },
 }
 ```
 
@@ -610,6 +818,11 @@ schema => {
         type        => 'arrayref',
         optional    => 1,
         description => 'All config file paths that were loaded, in load order',
+    },
+    _config_sections => {
+        type        => 'arrayref',
+        optional    => 1,
+        description => 'Section each file in _config_files was read with',
     },
 }
 ```
@@ -678,20 +891,21 @@ my $ua = Object::Configure::instantiate(
 );
 ```
 
-#### API Specification
+#### Api Specification
 
 ##### Input
 
 ```perl
-schema => {
+{
     class => {
         type        => 'string',
-        required    => 1,
+        optional    => 0,
         description => 'Fully-qualified class name; must respond to new(hashref)',
     },
-    # all other keys forwarded to configure()
 }
 ```
+
+All other keys are passed to `configure()`; see ["Keys of $params"](#keys-of-params).
 
 ##### Output
 
@@ -739,9 +953,17 @@ forking again).
 
 #### Side Effects
 
+- Installs Object::Configure's `SIGUSR1` handler, if
+`register_object()` has not already done so (see
+["register\_object($class, $obj)"](#register_object-class-obj)), so the watcher's signals are always
+handled.
 - Forks a child process.
-- The child polls `%_config_file_stats` and sends `SIGUSR1` to the parent
-on mtime change.
+- The child polls `%_config_file_stats` and sends `SIGUSR1` to the
+parent when a file's modification time, size or inode changes, or the file
+appears or disappears.
+- The child exits by itself within one `interval` if the parent dies
+without stopping it (for example through `POSIX::_exit` or `SIGKILL`), so
+it never signals whatever process adopts it.
 - Stores `{pid => $pid, callback => $cb}` in `%_config_watchers`.
 
 #### Error Messages
@@ -763,17 +985,17 @@ Object::Configure::enable_hot_reload(
 while (1) { sleep 1 }  # watcher runs in the background
 ```
 
-#### API Specification
+#### Api Specification
 
 ##### Input
 
 ```perl
-schema => {
+{
     interval => {
         type        => 'integer',
         optional    => 1,
         default     => 10,
-        minimum     => 1,
+        min         => 1,
         description => 'Poll interval in seconds',
     },
     callback => {
@@ -787,22 +1009,11 @@ schema => {
 ##### Output
 
 ```perl
-type        => [qw(integer undef)],
-description => 'PID of watcher child; undef/empty if already active',
-condition   => 'value > 0 when defined',
-
-enable_hot_reload : Interval x Callback -> PID | empty
-
-Pre:
-  interval >= 1   (enforced: negative/zero replaced with DEFAULT_INTERVAL)
-  _config_watchers = {}
-
-Post:
-  _config_watchers.pid = result
-  _config_watchers.callback = callback
-  (forall t: t mod interval = 0 =>
-      (exists f in _config_file_stats: mtime(f) changed =>
-          send_signal(SIGUSR1, parent_pid)))
+type        => 'integer',
+optional    => 1,
+min         => 2,
+description => 'PID of the watcher child; undef/empty if hot reload was '
+             . 'already active, or on Windows',
 ```
 
 ### Disable\_Hot\_Reload()
@@ -830,12 +1041,12 @@ if the child has not exited by then.
 
 **Blocking**: this function may take up to five seconds if the watcher ignores SIGTERM.
 
-#### API Specification
+#### Api Specification
 
 ##### Input
 
-```perl
-schema => {}   # no arguments
+```
+{}   # no arguments
 ```
 
 ##### Output
@@ -904,12 +1115,12 @@ the object's config file has grown past 16K since it was loaded.  It is not
 read and the object keeps its current settings.  See
 ["Config file size limit"](#config-file-size-limit).
 
-#### API Specification
+#### Api Specification
 
 ##### Input
 
-```perl
-schema => {}   # no arguments
+```
+{}   # no arguments
 ```
 
 ##### Output
@@ -952,7 +1163,8 @@ whenever it has doubled in size since the last clean-up (and has at least 64
 entries).  This keeps the registry bounded in programs that register many
 short-lived objects and rarely or never receive `SIGUSR1`, at an amortised
 cost of O(1) per call.  Live objects are never removed.
-- On the first call ever (for any class): saves the current `$SIG{USR1}`
+- If Object::Configure's handler is not installed yet (by an earlier
+call, or by `enable_hot_reload()`): saves the current `$SIG{USR1}`
 and installs Object::Configure's handler.  On UNIX, the handler calls
 `reload_config()` and the hot-reload callback, then daisy chains to the
 prior handler (coderef or sub name), which is always called, even when the
@@ -1000,22 +1212,21 @@ sub new {
 }
 ```
 
-#### API Specification
+#### Api Specification
 
 ##### Input
 
 ```perl
-schema => {
+{
     class => {
         type        => 'string',
-        required    => 1,
+        optional    => 0,
         description => 'Class name for registry key',
     },
     obj => {
         type        => 'object',
-        required    => 1,
+        optional    => 0,
         description => 'Blessed object to register; unblessed refs are rejected',
-        blessed     => 1,
     },
 }
 ```
@@ -1028,9 +1239,11 @@ type => 'void'
 
 ### Restore\_Signal\_Handlers()
 
-Restore `$SIG{USR1}` to the handler that was in place before
-`register_object()` installed the hot-reload handler, and clear
-`$_original_usr1_handler`.
+Turn hot reload off: stop the watcher, if one is running, then restore
+`$SIG{USR1}` to the handler that was in place before Object::Configure
+installed its own, and clear `$_original_usr1_handler`.  The watcher is
+stopped first because its next signal would otherwise reach the restored
+handler, and if that is `DEFAULT`, end the program.
 
 This explicit call restores unconditionally, even if other code has since
 installed a handler of its own.  The automatic restore at program end is
@@ -1051,17 +1264,19 @@ Nothing (void).
 
 #### Side Effects
 
+- Stops the watcher if one is running, exactly as
+`disable_hot_reload()` does (so it may wait up to five seconds).
 - Sets `$SIG{USR1}` back to its saved value (UNIX only).
 - Sets `$_original_usr1_handler` to `undef`.
 - Releases the installation guard (its `DESTROY` then has nothing
 left to do).
 
-#### API Specification
+#### Api Specification
 
 ##### Input
 
-```perl
-schema => {}   # no arguments
+```
+{}   # no arguments
 ```
 
 ##### Output
@@ -1111,12 +1326,12 @@ print Dumper(Object::Configure::get_signal_handler_info());
 # }
 ```
 
-#### API Specification
+#### Api Specification
 
 ##### Input
 
-```perl
-schema => {}   # no arguments
+```
+{}   # no arguments
 ```
 
 ##### Output
@@ -1125,10 +1340,10 @@ schema => {}   # no arguments
 type        => 'hashref',
 description => 'Snapshot of signal-handler and watcher state',
 schema => {
-    original_usr1     => { type => [qw(coderef string undef)] },
-    current_usr1      => { type => [qw(coderef string undef)] },
-    hot_reload_active => { type => 'boolean'                  },
-    watcher_pid       => { type => [qw(integer undef)]        },
+    original_usr1     => { type => 'string',  optional => 1 },   # or a coderef
+    current_usr1      => { type => 'string',  optional => 1 },   # or a coderef
+    hot_reload_active => { type => 'boolean'                },
+    watcher_pid       => { type => 'integer', optional => 1 },
 }
 ```
 
@@ -1149,9 +1364,9 @@ existing constructor-call API (`configure($class, \%params)`).
 - **Hot reload is UNIX-only.** SIGUSR1 does not exist on Windows.
 All signal-related paths are guarded with `$^O ne 'MSWin32'`, so the module
 loads on Windows but silently skips hot-reload registration.
-- **configure() is a God function.** At ~120 lines it handles arg validation,
-config-file discovery, MRO walking, multi-file merging, env-var merging, logger
-creation, and hot-reload bookkeeping.  Future versions should decompose this into
+- **configure() is a God function.** At about 280 lines it handles arg validation,
+config-file discovery, MRO walking, multi-file merging, caching, env-var merging,
+logger creation, and hot-reload bookkeeping.  Future versions should decompose this into
 smaller, independently testable units.
 - **\_deep\_merge reimplements CPAN.** [Hash::Merge::Simple](https://metacpan.org/pod/Hash%3A%3AMerge%3A%3ASimple) or [Hash::Merge](https://metacpan.org/pod/Hash%3A%3AMerge)
 provide tested, feature-complete deep merge.  The internal `_deep_merge` is 15
@@ -1221,7 +1436,42 @@ already returns `'NULL'` unchanged, so only `undef` needs its own branch.
 
 These are checked one partition at a time by `t/logic.t`.
 
+## Support
+
+Please report bugs and feature requests at:
+
+- RT (CPAN bug tracker): [http://rt.cpan.org/NoAuth/ReportBug.html?Queue=Object-Configure](http://rt.cpan.org/NoAuth/ReportBug.html?Queue=Object-Configure)
+
+    or by e-mail: `bug-object-configure at rt.cpan.org`
+
+- GitHub issues: [https://github.com/nigelhorne/Object-Configure/issues](https://github.com/nigelhorne/Object-Configure/issues)
+
+You will be notified automatically of progress on your report.
+
+```
+perldoc Object::Configure
+```
+
+## Author
+
+Nigel Horne, `<njh at nigelhorne.com>`
+
 ## Formal Specification
+
+You do not need this section to use the module.  It describes each public
+function precisely, in a notation based on Z, for people who want to check
+the implementation or write tests against it.
+
+How to read it:
+
+- `Pre-condition` must be true when the function is called;
+`Post-condition` is then true when it returns.
+- `x@pre` is the value of `x` before the call; `x@post` (or plain
+`x` in a post-condition) is its value after.
+- `(+)` is the merge described in ["Nested settings are merged; lists
+are replaced"](#nested-settings-are-merged-lists-are-replaced): the right-hand side wins.
+- `#s` is the number of elements in `s`; `dom` and `ran` are the
+keys and the values of a mapping.
 
 ### Configure
 
@@ -1255,7 +1505,11 @@ forall result in H:
     (forall k in dom params:
         (params(k) in CodeRef OR blessed(params(k))) => result(k) = params(k))
 
-where (+) denotes hash merge with right-precedence
+where (+) denotes hash merge with right-precedence, and
+      InheritanceConfigFiles(class) is ordered
+          universal.yml, ancestors base-first, primary config_file
+      (so the order of priority, lowest first, is: params, UNIVERSAL,
+      ancestors, the primary file, environment variables)
 
 With params.cache = c (an object with get and set):
     for each file f read with section s:
@@ -1320,11 +1574,22 @@ forall result in PID:
     result > 0
     _config_watchers.pid = result
     _config_watchers.callback = callback
+    $SIG{USR1} = reload_config_handler
+      -- installed as by register_object() if it was not already
     (forall t in Time:
         (t mod interval = 0) =>
             (exists f in dom _config_file_stats:
-                mtime(f) > _config_file_stats(f).mtime =>
+                (mtime(f), size(f), inode(f)) !=
+                    (mtime, size, ino)(_config_file_stats(f))
+                OR exists(f) != exists@fork(f) =>
                     send_signal(SIGUSR1, parent_process)))
+    (parent_process = $$@pre, fixed at the fork; once
+     getppid() != parent_process the watcher exits, so
+     no signal is ever sent to any other process)
+
+On Windows: result = empty and the state is unchanged.
+If _config_watchers != empty@pre: result = empty and the state is
+unchanged (idempotent).
 ```
 
 ### Disable\_Hot\_Reload
@@ -1429,7 +1694,7 @@ Teardown (guard DESTROY, at END):
 
 ### Restore\_Signal\_Handlers
 
-```
+```perl
 restore_signal_handlers: () -> ()
 
 State:
@@ -1440,6 +1705,8 @@ Pre-condition:
 true
 
 Post-condition:
+_config_watchers@post = empty
+(forall p: p = _config_watchers.pid@pre => NOT alive(p))
 $SIG{USR1}@post = _original_usr1_handler@pre
 _original_usr1_handler@post = empty
 ```
@@ -1468,25 +1735,115 @@ forall result in IH:
     result.watcher_pid = _config_watchers.pid
 ```
 
-## Support
+## State Diagram
 
-Please report bugs and feature requests at:
-
-- RT (CPAN bug tracker): [http://rt.cpan.org/NoAuth/ReportBug.html?Queue=Object-Configure](http://rt.cpan.org/NoAuth/ReportBug.html?Queue=Object-Configure)
-
-    or by e-mail: `bug-object-configure at rt.cpan.org`
-
-- GitHub issues: [https://github.com/nigelhorne/Object-Configure/issues](https://github.com/nigelhorne/Object-Configure/issues)
-
-You will be notified automatically of progress on your report.
+Object::Configure keeps one set of hot-reload state for the whole process.
+It depends on two things: whether Object::Configure's `SIGUSR1` handler is
+installed (the "handler"), and whether the background process started by
+`enable_hot_reload()` is running (the "watcher").  The watcher only runs
+while the handler is installed, so there are three states, plus a
+short-lived RELOADING state while a signal is being handled.  Use
+`get_signal_handler_info()` to see the current state.
 
 ```
-perldoc Object::Configure
+                 register_object() (first call)
+ +--------------+ ----------------------------> +--------------+
+ | S0 IDLE      |                               | S1 HANDLER   |
+ | no handler   | <---------------------------- | no watcher   |
+ | no watcher   |   restore_signal_handlers()   |              |
+ +--------------+                               +--------------+
+    |        ^                                     |   ^     |
+    |        |                             enable_ |   |     | SIGUSR1
+    |        | restore_signal_handlers()   hot_    |   |     | (sent by
+    |        | (stops the watcher too)     reload()|   |     | kill)
+    |        |                                     v   |     v
+    |        |                                  +--------------+
+    |        +--------------------------------- | S2 WATCHING  |
+    +-----------------------------------------> | handler and  |
+      enable_hot_reload() (installs the         | watcher      |
+      handler, then forks the watcher)          +--------------+
+                                                   |   ^  disable_hot_reload()
+                a config file changes:             |   |  goes back to S1
+                the watcher sends SIGUSR1          v   |
+                                              +--------------+
+                                              | R RELOADING  |  handler returns:
+                                              | (in handler) |  back to S1 or S2
+                                              +--------------+
 ```
 
-## Author
+### Transitions
 
-Nigel Horne, `<njh at nigelhorne.com>`
+```
+FROM     TRIGGER                          TO       ACTIONS / SIDE EFFECTS
+-------  -------------------------------  -------  --------------------------------
+S0       register_object(), first call    S1       saves $SIG{USR1}; installs the
+                                                   handler; creates the guard;
+                                                   adds a weak reference to the
+                                                   registry
+S1, S2   register_object()                same     adds a weak reference; removes
+                                                   dead ones when the class's list
+                                                   has doubled
+S0       enable_hot_reload()              S2       installs the handler as above
+                                                   (no object needed), then forks
+                                                   the watcher
+S1       enable_hot_reload()              S2       forks the watcher
+S2       enable_hot_reload()              S2       nothing (already watching)
+S2       disable_hot_reload()             S1       SIGTERM to the watcher; SIGKILL
+                                                   after 5 seconds; waits for it
+S0, S1   disable_hot_reload()             same     nothing
+S1       restore_signal_handlers()        S0       puts the saved handler back in
+                                                   $SIG{USR1}; releases the guard
+S2       restore_signal_handlers()        S0       stops the watcher (as
+                                                   disable_hot_reload()), then as
+                                                   from S1
+S1, S2   SIGUSR1 (watcher or kill)        R        see RELOADING below
+R        handler finishes                 S1/S2    back to the state it came from
+S1, S2   other code assigns $SIG{USR1}    same*    *our handler is no longer live:
+                                                   reloads stop unless that code
+                                                   calls ours, and the watcher's
+                                                   signals go to that code (if it
+                                                   sets 'DEFAULT', a signal ends
+                                                   the program); at program end
+                                                   its handler is kept
+any      configure() reads a file         same     the file is remembered; a
+                                                   watcher started LATER checks it
+S2       the program dies without END     (end)    the watcher notices within one
+         (e.g. POSIX::_exit, SIGKILL)              interval and exits by itself
+any      program END                      (end)    watcher stopped as by
+                                                   disable_hot_reload(); then the
+                                                   saved handler is put back, but
+                                                   only if ours is still installed
+```
+
+RELOADING runs these steps, in this order, once per signal:
+
+- 1. `reload_config()`: re-read every registered object's files and
+update the object's settings.  A failure is reported with `carp`.
+- 2. The `callback` given to `enable_hot_reload()`, if any.  A
+failure is reported with `carp`.
+- 3. The handler that was in `$SIG{USR1}` before Object::Configure's,
+if it is code or the name of a sub.  This step always runs.
+
+### Life Cycle of a Registered Object
+
+```
+[ made by configure() + bless, or by instantiate() ]
+      |
+      | register_object()   (instantiate() calls it for you when
+      v                      a config file was loaded)
++------------------+   reload_config()   +--------------------------+
+| REGISTERED       | ------------------> | UPDATED IN PLACE         |
+| weak reference   | <------------------ | keys not starting with _ |
+| in the registry  |      (returns)      | set from its files       |
++------------------+                     +--------------------------+
+      |
+      | the program drops its last reference to the object
+      v
++------------------+   next reload_config(), or a register_object()
+| FREED            |   for the same class once its list has doubled
+| dead reference   | ---------------------------------------------> removed
++------------------+
+```
 
 ## Licence and Copyright
 

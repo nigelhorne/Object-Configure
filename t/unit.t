@@ -87,6 +87,8 @@ my %ledger = (
 	ret_enable_pid              => 'enable_hot_reload() returns the watcher PID (> 0)',
 	ret_enable_already_active   => 'enable_hot_reload() returns empty when already active',
 	ret_enable_windows          => 'enable_hot_reload() is a no-op returning empty on Windows',
+	ret_enable_installs_handler => 'enable_hot_reload() installs the SIGUSR1 handler before forking',
+	ret_restore_stops_watcher   => 'restore_signal_handlers() stops a running watcher',
 	ret_disable_void            => 'disable_hot_reload() returns nothing and clears watcher state',
 	ret_reload_count            => 'reload_config() returns the count of reloaded objects',
 	ret_reload_zero             => 'reload_config() returns 0 when nothing was reloaded',
@@ -656,6 +658,7 @@ Readonly my %CFG => (
 	idle_interval  => 3600,	# watcher interval long enough that it never fires by itself
 	signal_name    => 'USR1',
 	windows        => 'MSWin32',
+	sig_default    => 'DEFAULT',	# Perl's default SIGUSR1 action (end the program)
 	null_logger    => 'NULL',
 	info_keys      => [ qw(current_usr1 hot_reload_active original_usr1 watcher_pid) ],
 	shared_objects => 3,	# objects sharing the same config files in the reload tests
@@ -913,6 +916,38 @@ subtest 'enable_hot_reload() / disable_hot_reload() - every documented return st
 	$ok = ok(!kill(0, $pid), 'watcher reaped') && $ok;
 	$ok = ok(!defined(Object::Configure::get_signal_handler_info()->{watcher_pid}), 'state cleared') && $ok;
 	covered('ret_disable_void', $ok);
+	verbose_diag("watcher pid was $pid");
+
+	done_testing();
+};
+
+# Strategy: the two orders that used to leave a running watcher with no
+# handler, so that its SIGUSR1 ended the program.  With nothing registered,
+# enable_hot_reload() must install the handler itself (saving the old one);
+# restore_signal_handlers() while watching must stop the watcher.  State is
+# localised so the rest of this file sees a fresh install.
+subtest 'enable_hot_reload() / restore_signal_handlers() - never a watcher without a handler' => sub {
+	if($^O eq $CFG{windows}) {
+		not_applicable('hot reload is a no-op on Windows', qw(ret_enable_installs_handler ret_restore_stops_watcher));
+		plan skip_all => 'Hot reload is a no-op on Windows';
+	}
+
+	local $SIG{USR1} = $CFG{sig_default};
+	local $Object::Configure::_original_usr1_handler;
+	local $Object::Configure::_usr1_guard;
+	local %Object::Configure::_config_watchers = ();
+
+	my $pid  = Object::Configure::enable_hot_reload(interval => $CFG{idle_interval});
+	my $info = Object::Configure::get_signal_handler_info();
+	my $ok = is(ref($info->{current_usr1}), 'CODE', 'handler installed with nothing registered');
+	$ok = is($info->{original_usr1}, $CFG{sig_default}, 'previous handler saved') && $ok;
+	covered('ret_enable_installs_handler', $ok);
+
+	Object::Configure::restore_signal_handlers();
+	$ok = is($SIG{USR1}, $CFG{sig_default}, 'previous handler back');
+	$ok = ok(!kill(0, $pid), 'watcher stopped and reaped') && $ok;
+	$ok = ok(!defined(Object::Configure::get_signal_handler_info()->{watcher_pid}), 'no watcher recorded') && $ok;
+	covered('ret_restore_stops_watcher', $ok);
 	verbose_diag("watcher pid was $pid");
 
 	done_testing();
@@ -1240,6 +1275,9 @@ subtest 'register_object() - teardown restores the previous handler politely' =>
 # object; three objects sharing two files cost two parsers per pass; without
 # Config::Abstraction::reload() (pre-0.44) values still update; a reload()
 # that dies is reported with the documented warning and not counted.
+# Declare the parent: the reload path calls ->can() on the child objects, and
+# a parent named in @ISA that does not exist makes Perl warn
+{ package Unit::SrcBase; }	## no critic (ProhibitMultiplePackages)
 @Unit::SrcChild::ISA = ('Unit::SrcBase');
 
 subtest 'reload_config() - ancestors re-merged, files parsed once per pass' => sub {
