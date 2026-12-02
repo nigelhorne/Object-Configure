@@ -225,9 +225,10 @@ configure($class, { logger => 'NULL' });
 configure($class, { logger => $my_logger });
 ```
 
-**Note:** only arrayref loggers are stashed before the config merge and are guaranteed
-to survive it.  `'NULL'` and blessed logger objects can be overridden by a
-`UNIVERSAL:` section in `universal.yml`.  See ["COMMON PITFALLS"](#common-pitfalls).
+**Note:** a concrete logger -- `'NULL'`, an arrayref, a logger object or a
+coderef -- is set aside before the config merge and always wins.  A hashref is
+treated as options and merges like any other config, so a `logger:` section
+in a config file overrides individual keys.  See ["COMMON PITFALLS"](#common-pitfalls).
 
 ### Environment Variable Format
 
@@ -266,22 +267,29 @@ reload, so internal bookkeeping is safe.
 
 ## Common Pitfalls
 
-### Only Arrayref Loggers Survive the Config Merge
+### A Hashref Logger Is Merged; Any Other Logger Always Wins
 
-If you pass `logger => 'NULL'` or `logger => $existing_logger`, the
-`UNIVERSAL:` section in `universal.yml` (or a site-local config file) can
-silently override your logger during the config merge.
-
-Only arrayref loggers are stashed before the merge and are guaranteed to survive:
+A concrete logger choice cannot be merged with config, so it is kept exactly as
+given, whatever `universal.yml` or a site-local file (such as
+`~/.conf/local.yaml`) says:
 
 ```perl
-# Protected -- will NOT be overridden by universal.yml
-configure($class, { logger => \@captured });
-
-# NOT protected -- universal.yml can override these
+# Kept as given -- never overridden by config files
 configure($class, { logger => 'NULL' });
+configure($class, { logger => \@captured });
 configure($class, { logger => $existing_obj });
 ```
+
+A hashref is options for [Log::Abstraction](https://metacpan.org/pod/Log%3A%3AAbstraction) and follows the normal precedence
+rules: a `logger:` section in a config file overrides the keys you pass.
+
+```perl
+# level may be replaced by a logger: section in a config file
+configure($class, { logger => { level => 'debug' } });
+```
+
+Before 0.27 only arrayrefs were protected, so a site file could silently replace
+an explicit `'NULL'`.
 
 ### Caller-Supplied Keys Are the LOWEST Priority
 
@@ -343,6 +351,10 @@ user input.
 
 ## Subroutines/Methods
 
+No public routine changes the caller's `$@`, `$!` or `$_`, or disturbs a
+pending `alarm()`.  This matters because `reload_config()` runs from a
+`SIGUSR1` handler, at whatever point the program happened to be.
+
 ### Configure($Class, \\%Params)
 
 Merge configuration for `$class` from all available sources and return a hashref
@@ -378,7 +390,9 @@ ready to pass to `bless`.  This is the core function; call it at the start of yo
 A hashref containing all merged configuration keys plus:
 
 - `logger` -- a [Log::Abstraction](https://metacpan.org/pod/Log%3A%3AAbstraction) instance, or the string `'NULL'`.
-- `_config_file` -- path of the primary config file (only if one was loaded).
+- `_config_file` -- path of the primary config file that was actually read
+(the full path when it was found through `config_dirs`).  Absent if no file was
+loaded.
 - `_config_files` -- arrayref of every config file that was loaded (only if
 at least one was loaded).
 
@@ -393,8 +407,10 @@ digit as the first character of a `::`-component, a newline, or a semicolon).
 `config_file` contains a `..` segment (e.g., `../../etc/passwd`).  The
 `config_file` argument must always be a developer-controlled path.
 - `CLASS: FILE: OS-ERROR` --
-`config_file` is not readable and no `config_dirs` were supplied.  Check file
-permissions or add `config_dirs`.
+`config_file` is not readable and no `config_dirs` were supplied.  OS-ERROR is
+the locale's text for `ENOENT` when the file does not exist, and for `EACCES`
+when it exists but cannot be read.  Check the path and permissions, or add
+`config_dirs`.
 - `Warning: Can't load configuration from FILE: DETAIL` --
 [Config::Abstraction](https://metacpan.org/pod/Config%3A%3AAbstraction) rejected the file (typically a YAML/JSON syntax error).
 This is a warning, not fatal; `configure()` continues with an empty config.
@@ -403,6 +419,9 @@ An environment variable set a `config_path` value containing `..`.
 - `Object::Configure: configure: params must be a hash reference` --
 the second argument was not a hashref.  Call `configure($class, \%args)`, not
 `configure($class, %args)`.
+- `Object::Configure: configure: config_dirs must be an array reference` --
+`config_dirs` was a string or other non-arrayref.  Wrap a single directory in
+brackets: `config_dirs => ['/etc/myapp']`.
 
 #### API Specification
 
@@ -517,6 +536,10 @@ so the object participates in hot reload.
 
 Same as `configure()`.  In addition:
 
+- `Usage: Params::Get->Object::Configure::instantiate(class => $val)` --
+`instantiate()` was called with no arguments at all.  This message comes from
+[Params::Get](https://metacpan.org/pod/Params%3A%3AGet).  (With other arguments but no `class`, the `configure()`
+message about the missing class is given instead.)
 - Any exception thrown by `$class->new(...)` propagates unchanged.
 
 #### Usage Example
@@ -579,8 +602,10 @@ Takes a flat hash.  All keys are optional.
 
 - `callback` (coderef, optional)
 
-    Called in the parent process after each successful config reload.  Useful for
-    logging or flushing caches.
+    Called in the parent process after each config reload.  Useful for
+    logging or flushing caches.  If it dies, the error is reported with `carp`
+    (`Object::Configure: hot reload callback failed: ...`) rather than propagated,
+    because it runs inside a signal handler.
 
 #### Returns
 
@@ -721,6 +746,19 @@ each live object.
 - Emits a `carp` warning (not a croak) if reload fails for any individual
 object; other objects are still processed.
 
+#### Error Messages
+
+Both are warnings; neither stops the remaining objects being reloaded, and
+neither object is counted.
+
+- `Failed to reload config for object: ERROR` --
+re-reading an object's file died (for example, the parser threw).  ERROR is the
+exception text.
+- `Object::Configure: _reload_object_config: refusing path with traversal sequences: PATH` --
+the object's `_config_files`, `_config_file` or `config_file` key contains a
+`..` segment, for example because the object was tampered with.  The file is
+not read.
+
 #### API Specification
 
 ##### Input
@@ -776,6 +814,16 @@ either `$class` or `$obj` was `undef`.
 - `Object::Configure::register_object: $obj must be a blessed reference` --
 `$obj` was defined but not blessed.  This guard prevents DoS via registry flooding
 (reloading thousands of unblessed entries on every SIGUSR1).
+
+The `SIGUSR1` handler installed here may also warn (it never dies, since an
+exception there would surface at whatever code the signal interrupted):
+
+- `Object::Configure: hot reload callback failed: ERROR` --
+the `callback` given to `enable_hot_reload()` died.  The reload itself has
+already happened and the previous handler is still called.
+- `Object::Configure: Cannot chain to non-code USR1 handler: HANDLER` --
+`$SIG{USR1}` held a sub _name_ (a string other than `DEFAULT` or `IGNORE`)
+when the handler was installed.  It is not called.  Install a coderef instead.
 
 #### Usage Example
 

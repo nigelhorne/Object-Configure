@@ -286,9 +286,10 @@ instance.  You can control it by passing a C<logger> key:
     # Existing Log::Abstraction object: used as-is
     configure($class, { logger => $my_logger });
 
-B<Note:> only arrayref loggers are stashed before the config merge and are guaranteed
-to survive it.  C<'NULL'> and blessed logger objects can be overridden by a
-C<UNIVERSAL:> section in C<universal.yml>.  See L</COMMON PITFALLS>.
+B<Note:> a concrete logger -- C<'NULL'>, an arrayref, a logger object or a
+coderef -- is set aside before the config merge and always wins.  A hashref is
+treated as options and merges like any other config, so a C<logger:> section
+in a config file overrides individual keys.  See L</COMMON PITFALLS>.
 
 =head2 Environment variable format
 
@@ -331,20 +332,25 @@ B<Hot reload is not supported on Windows.>
 
 =head1 COMMON PITFALLS
 
-=head2 Only arrayref loggers survive the config merge
+=head2 A hashref logger is merged; any other logger always wins
 
-If you pass C<logger =E<gt> 'NULL'> or C<logger =E<gt> $existing_logger>, the
-C<UNIVERSAL:> section in C<universal.yml> (or a site-local config file) can
-silently override your logger during the config merge.
+A concrete logger choice cannot be merged with config, so it is kept exactly as
+given, whatever C<universal.yml> or a site-local file (such as
+C<~/.conf/local.yaml>) says:
 
-Only arrayref loggers are stashed before the merge and are guaranteed to survive:
-
-    # Protected -- will NOT be overridden by universal.yml
-    configure($class, { logger => \@captured });
-
-    # NOT protected -- universal.yml can override these
+    # Kept as given -- never overridden by config files
     configure($class, { logger => 'NULL' });
+    configure($class, { logger => \@captured });
     configure($class, { logger => $existing_obj });
+
+A hashref is options for L<Log::Abstraction> and follows the normal precedence
+rules: a C<logger:> section in a config file overrides the keys you pass.
+
+    # level may be replaced by a logger: section in a config file
+    configure($class, { logger => { level => 'debug' } });
+
+Before 0.27 only arrayrefs were protected, so a site file could silently replace
+an explicit C<'NULL'>.
 
 =head2 Caller-supplied keys are the LOWEST priority
 
@@ -399,6 +405,10 @@ not otherwise restricted.  It must always be a developer-supplied path, never ra
 user input.
 
 =head1 SUBROUTINES/METHODS
+
+No public routine changes the caller's C<$@>, C<$!> or C<$_>, or disturbs a
+pending C<alarm()>.  This matters because C<reload_config()> runs from a
+C<SIGUSR1> handler, at whatever point the program happened to be.
 
 =head2 configure($class, \%params)
 
@@ -475,8 +485,10 @@ C<config_file> contains a C<..> segment (e.g., C<../../etc/passwd>).  The
 C<config_file> argument must always be a developer-controlled path.
 
 =item * C<CLASS: FILE: OS-ERROR> --
-C<config_file> is not readable and no C<config_dirs> were supplied.  Check file
-permissions or add C<config_dirs>.
+C<config_file> is not readable and no C<config_dirs> were supplied.  OS-ERROR is
+the locale's text for C<ENOENT> when the file does not exist, and for C<EACCES>
+when it exists but cannot be read.  Check the path and permissions, or add
+C<config_dirs>.
 
 =item * C<Warning: Can't load configuration from FILE: DETAIL> --
 L<Config::Abstraction> rejected the file (typically a YAML/JSON syntax error).
@@ -568,7 +580,7 @@ brackets: C<config_dirs =E<gt> ['/etc/myapp']>.
 sub configure {
 	my $class  = $_[0];
 	my $params = $_[1] // {};	# caller's defaults; config file values override them
-	my $array_logger;		# stash for an arrayref logger spec (Config::Abstraction rejects refs)
+	my $caller_logger;	# stash for a concrete caller logger (see below)
 
 	croak(__PACKAGE__, ': configure: what class do you want to configure?')
 		if !defined($class) || $class eq '';
@@ -600,7 +612,9 @@ sub configure {
 
 	# Config::Abstraction, Log::Abstraction, and Return::Set all use eval internally
 	# Protect the caller's $@ from being clobbered by our internal eval blocks.
+	# The -r/-f probes below set $! on every miss; keep the caller's $! too.
 	local $@;
+	local $!;
 
 	# Config::Abstraction treats unknown scalar values as config file paths and will
 	# attempt to read them, corrupting coderefs and object references.
@@ -614,8 +628,12 @@ sub configure {
 		}
 	}
 
-	if(exists($params->{'logger'}) && ref($params->{'logger'}) eq 'ARRAY') {
-		$array_logger = delete $params->{'logger'};
+	# A concrete logger choice ('NULL', an arrayref, an object, a coderef) cannot be
+	# merged with config, so it is set aside and always wins.  Previously only
+	# arrayrefs were, and a site file such as ~/.conf/local.yaml could replace a
+	# caller's explicit 'NULL'.  A hashref is options, and merges like any config.
+	if(defined($params->{'logger'}) && ref($params->{'logger'}) ne 'HASH') {
+		$caller_logger = delete $params->{'logger'};
 	}
 
 	my $original_class = $class;
@@ -644,9 +662,12 @@ sub configure {
 	my $primary_file;		# the path actually read for config_file, if any
 
 	if($config_file) {
-		# Fail early so the error message carries the OS errno string while $!
-		# is still fresh from the -r test, giving a locale-correct message.
+		# Fail early with a locale-correct OS error string.  -r only checks mode
+		# bits on a file that exists and sets no errno, so the message used to
+		# show whatever stale $! happened to hold.  Name the cause ourselves:
+		# -e sets ENOENT for a missing file; an existing one is EACCES.
 		if(!$config_dirs && !-r $config_file) {
+			$! = POSIX::EACCES() if -e $config_file;
 			croak("$original_class: ", $config_file, ": $!");
 		}
 
@@ -788,11 +809,9 @@ sub configure {
 	my $croak_on_error = $params->{'croak_on_error'};
 	my $carp_on_warn = exists($params->{'carp_on_warn'}) ? $params->{'carp_on_warn'}   : 0;
 
-	# User-supplied logger always wins over config-file logger.
-	# $array_logger is defined when the caller passed an arrayref; it was deleted from
-	# $params before config merging so the merge couldn't overwrite it.  Config-file logger
-	# (a hashref from YAML) is only used when the caller gave no explicit logger at all.
-	my $logger_spec = defined($array_logger) ? $array_logger : $params->{'logger'};
+	# A concrete caller logger always wins.  Otherwise use the merged spec: the
+	# caller's hashref options overlaid by any logger: section from config files.
+	my $logger_spec = defined($caller_logger) ? $caller_logger : $params->{'logger'};
 	$params->{'logger'} = _build_logger($logger_spec, $carp_on_warn, $croak_on_error);
 
 	# Record the path that was really read (which for a config_dirs hit is the
@@ -865,6 +884,11 @@ Same as C<configure()>.  In addition:
 
 =over 4
 
+=item * C<Usage: Params::Get-E<gt>Object::Configure::instantiate(class =E<gt> $val)> --
+C<instantiate()> was called with no arguments at all.  This message comes from
+L<Params::Get>.  (With other arguments but no C<class>, the C<configure()>
+message about the missing class is given instead.)
+
 =item * Any exception thrown by C<$class-E<gt>new(...)> propagates unchanged.
 
 =back
@@ -903,6 +927,9 @@ Same as C<configure()>.  In addition:
 
 sub instantiate
 {
+	# The third-party constructor may set $! as a side effect; keep the caller's
+	local $!;
+
 	my $params = Params::Get::get_params('class', @_);
 
 	# 'class' is read into $class then left in $params,
@@ -1191,6 +1218,24 @@ object; other objects are still processed.
 
 =back
 
+=head3 Error messages
+
+Both are warnings; neither stops the remaining objects being reloaded, and
+neither object is counted.
+
+=over 4
+
+=item * C<Failed to reload config for object: ERROR> --
+re-reading an object's file died (for example, the parser threw).  ERROR is the
+exception text.
+
+=item * C<Object::Configure: _reload_object_config: refusing path with traversal sequences: PATH> --
+the object's C<_config_files>, C<_config_file> or C<config_file> key contains a
+C<..> segment, for example because the object was tampered with.  The file is
+not read.
+
+=back
+
 =head3 API Specification
 
 =head4 Input
@@ -1206,6 +1251,9 @@ object; other objects are still processed.
 =cut
 
 sub reload_config {
+	# Re-reading files sets $! on misses; this runs from a signal handler, so
+	# it must not change $! under whatever code the signal interrupted
+	local $!;
 	my $reloaded_count = 0;
 
 	foreach my $class_key (keys %_object_registry) {
@@ -1285,6 +1333,21 @@ either C<$class> or C<$obj> was C<undef>.
 =item * C<Object::Configure::register_object: $obj must be a blessed reference> --
 C<$obj> was defined but not blessed.  This guard prevents DoS via registry flooding
 (reloading thousands of unblessed entries on every SIGUSR1).
+
+=back
+
+The C<SIGUSR1> handler installed here may also warn (it never dies, since an
+exception there would surface at whatever code the signal interrupted):
+
+=over 4
+
+=item * C<Object::Configure: hot reload callback failed: ERROR> --
+the C<callback> given to C<enable_hot_reload()> died.  The reload itself has
+already happened and the previous handler is still called.
+
+=item * C<Object::Configure: Cannot chain to non-code USR1 handler: HANDLER> --
+C<$SIG{USR1}> held a sub I<name> (a string other than C<DEFAULT> or C<IGNORE>)
+when the handler was installed.  It is not called.  Install a coderef instead.
 
 =back
 

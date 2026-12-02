@@ -44,8 +44,23 @@ Revision history for Object::Configure - Runtime Configuration for an Object
 	- disable_hot_reload() now always clears the watcher state.  If the
 	  recorded pid was missing or 0 the state was left behind, and
 	  enable_hot_reload() then refused ever to start a watcher again.
+	- configure(), instantiate() and reload_config() no longer change
+	  your $!.  Missing-file probes left it set to ENOENT, and because
+	  reload_config() runs from the SIGUSR1 handler, $! could change
+	  under unrelated code at any moment.
+	- The "CLASS: FILE: OS-ERROR" croak for an existing but unreadable
+	  config_file now always says "Permission denied" (in your locale).
+	  It used to show whatever $! happened to hold beforehand, which
+	  could be an unrelated error or nothing at all.
 
 	[ Changes ]
+	- logger => 'NULL', a logger object or a coderef now always wins,
+	  as arrayrefs already did.  Previously a logger: section in a site
+	  file such as ~/.conf/local.yaml or universal.yml could replace
+	  them, so an explicit 'NULL' could still produce logging, and only
+	  when no config_file was given.  A hashref logger is unchanged: it
+	  is options, and a config file's logger: section still overrides
+	  its keys.
 	- Error messages for an unreadable or path-traversing config_file
 	  now name the class as My::Class rather than My__Class.  If you
 	  match on the old form, update your pattern.
