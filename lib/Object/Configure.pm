@@ -678,12 +678,20 @@ sub configure {
 	}
 
 	# _get_inheritance_chain returns [UNIVERSAL, ..., Base, Child] (base-first).
-	# Reversing it below gives child-first for the discovery loop; the sort
-	# that follows re-establishes base-first order for actual loading.
+	# The discovery loop below walks it child-first (so a file shared by two
+	# classes goes to the more specific one) and unshifts, which puts the
+	# list back in base-first order without a sort:
+	#   Premise 1: walking child-first and unshifting each hit leaves the hits
+	#              in chain order, base first.
+	#   Premise 2: the primary file belongs to the class itself, the last
+	#              class in the chain, and is pushed after every ancestor.
+	#   Conclusion: the list is already in load order.  (The old sort by chain
+	#              index gave the same order; its "// 999" fallback could never
+	#              fire, because every class in the list comes from the chain.)
 	my @inheritance_chain = _get_inheritance_chain($original_class);
 
 	my @config_files_to_load = ();
-	my %tracked_files        = ();
+	my %tracked_files        = ();  # de-duplicates ancestor hits only
 	my $primary_file;		# the path actually read for config_file, if any
 
 	if($config_file) {
@@ -708,8 +716,10 @@ sub configure {
 			# Primary file is added separately at the end (highest priority)
 			next if $ancestor_config_file && $ancestor_config_file eq $config_file;
 
+			# -r is not redundant with the -r test inside _find_class_config_file:
+			# that result is cached, and the file may have gone since
 			if($ancestor_config_file && -r $ancestor_config_file && !$tracked_files{$ancestor_config_file}) {
-				push @config_files_to_load, { file => $ancestor_config_file, class => $ancestor_class };
+				unshift @config_files_to_load, { file => $ancestor_config_file, class => $ancestor_class };
 				# The class's own file stands in as the primary (e.g. config_file
 				# found only via config_dirs); a readable config_file below overrides it
 				$primary_file = $ancestor_config_file if $ancestor_class eq $original_class;
@@ -719,11 +729,13 @@ sub configure {
 			}
 		}
 
-		# Premise: $config_file is true (we are inside if($config_file) above).
-		if(!$tracked_files{$config_file} && -r $config_file) {
+		# Premise 1: the loop above skips any path equal to $config_file.
+		# Premise 2: %tracked_files is only written inside that loop.
+		# Conclusion: $config_file is never in %tracked_files, so only
+		#             readability needs testing here.
+		if(-r $config_file) {
 			push @config_files_to_load, { file => $config_file, class => $original_class };
 			$primary_file = $config_file;
-			$tracked_files{$config_file} = 1;
 			$_config_file_stats{$config_file} = stat($config_file)
 				if -f $config_file;
 		}
@@ -744,16 +756,7 @@ sub configure {
 	}
 
 	if(@config_files_to_load) {
-		# Sort so that base-class files are loaded before child files.
-		# %class_order is keyed on the chain (UNIVERSAL=0, ..., Child=N).
-		my %class_order;
-		for my $i (0 .. $#inheritance_chain) {
-			$class_order{ $inheritance_chain[$i] } = $i;
-		}
-		@config_files_to_load = sort {
-			($class_order{ $a->{class} } // 999) <=> ($class_order{ $b->{class} } // 999)
-		} @config_files_to_load;
-
+		# Already base-first: see the note above the discovery loop
 		my $merged_params = { %$params };
 
 		foreach my $config_info (@config_files_to_load) {
@@ -830,7 +833,9 @@ sub configure {
 	# forwarded, but only when set, so loggers keep Log::Abstraction's default
 	# (do not croak) unless the caller or a config file asks otherwise.
 	my $croak_on_error = $params->{'croak_on_error'};
-	my $carp_on_warn = exists($params->{'carp_on_warn'}) ? $params->{'carp_on_warn'}   : 0;
+	# Passed as-is: absent and undef both mean "off", and _build_logger
+	# already turns undef into 0, so a second default here would be redundant
+	my $carp_on_warn = $params->{'carp_on_warn'};
 
 	# A concrete caller logger always wins.  Otherwise use the merged spec: the
 	# caller's hashref options overlaid by any logger: section from config files.
@@ -840,16 +845,14 @@ sub configure {
 	# Record the path that was really read (which for a config_dirs hit is the
 	# full path, not the bare name given), and nothing at all if no file was
 	# loaded, so instantiate() does not register objects for a missing file
-	if(!exists($params->{_config_file})) {
-		$params->{_config_file} = $primary_file if defined $primary_file;
-	}
-	if(!exists($params->{_config_files})) {
-		$params->{_config_files} = [ map { $_->{file} } @config_files_to_load ]
-			if @config_files_to_load;
-	}
+	$params->{_config_file} = $primary_file
+		if defined($primary_file) && !exists($params->{_config_file});
+	$params->{_config_files} = [ map { $_->{file} } @config_files_to_load ]
+		if @config_files_to_load && !exists($params->{_config_files});
 
-	# Re-attach stashed coderefs/objects via hash slice
-	@{$params}{ keys %stashed_values } = values %stashed_values if %stashed_values;
+	# Re-attach stashed coderefs/objects.  An empty slice assignment changes
+	# nothing, so no "if %stashed_values" guard is needed.
+	@{$params}{ keys %stashed_values } = values %stashed_values;
 
 	return Return::Set::set_return($params, { 'type' => 'hashref' });
 }
@@ -1192,15 +1195,18 @@ sub disable_hot_reload {
 
 			# Poll up to KILL_TIMEOUT seconds; escalate to SIGKILL if SIGTERM is ignored.
 			# SIGKILL cannot be caught or deferred so the subsequent waitpid is always safe.
+			# One test per pass: stop as soon as the child is reaped (waitpid
+			# returns its pid) or gone (-1), or the deadline has passed.  The old
+			# do/while asked "still running and time left?" twice per pass.
 			my $deadline = time() + $KILL_TIMEOUT;
 			my $kid;
-			do {
-				$kid = waitpid($pid, WNOHANG);
-				if($kid == 0 && time() < $deadline) {
-					select undef, undef, undef, $POLL_SLEEP;
-				}
-			} while($kid == 0 && time() < $deadline);
+			# (De Morgan: "until reaped or out of time" is "while running and time left")
+			while(($kid = waitpid($pid, WNOHANG)) == 0 && time() < $deadline) {
+				select undef, undef, undef, $POLL_SLEEP;
+			}
 
+			# Premise: the loop only ends with $kid == 0 when the deadline passed.
+			# Conclusion: the child ignored SIGTERM, so SIGKILL it and reap it.
 			if($kid == 0) {
 				kill('KILL', $pid);
 				waitpid($pid, 0);
@@ -1695,8 +1701,14 @@ sub _find_class_config_file {
 
 	# Build a NUL-separated cache key. NUL cannot appear in Linux file paths (the
 	# pen-test suite confirms this: Perl's -r warns and returns undef for NUL paths).
-	my $cache_key = join("\0", $class, $base_config_file,
-		(ref($config_dirs) eq 'ARRAY') ? @$config_dirs : ());
+	# Premise 1: configure(), the only public caller, croaks unless
+	#            config_dirs is undef or an arrayref.
+	# Premise 2: undef and [] both mean "no extra directories".
+	# Conclusion: dereferencing $config_dirs // [] is safe, and undef and []
+	#            share one cache entry.
+	my @dirs = @{ $config_dirs // [] };
+
+	my $cache_key = join("\0", $class, $base_config_file, @dirs);
 	return $_find_cache{$cache_key} if exists $_find_cache{$cache_key};
 
 	my $class_file = lc($class);
@@ -1708,7 +1720,7 @@ sub _find_class_config_file {
 	my $base_dir = File::Spec->catpath($base_vol, $base_dir_part, '');
 
 	# The primary file's directory is searched first, then each config_dirs entry.
-	my @search_dirs = ($base_dir, (ref($config_dirs) eq 'ARRAY') ? @$config_dirs : ());
+	my @search_dirs = ($base_dir, @dirs);
 
 	# First readable regular file wins; List::Util::first stops probing at the hit.
 	my $found = first { -r $_ && -f $_ }
@@ -1826,7 +1838,8 @@ sub _reload_object_config {
 
 	# Prefer the most-specific (last) file from the full list; fall back to scalar key
 	my $config_file;
-	if($obj->{_config_files} && ref($obj->{_config_files}) eq 'ARRAY' && @{ $obj->{_config_files} }) {
+	# ref() eq 'ARRAY' already implies a true value, so no separate truth test
+	if(ref($obj->{_config_files}) eq 'ARRAY' && @{ $obj->{_config_files} }) {
 		$config_file = $obj->{_config_files}[-1];
 	} else {
 		$config_file = $obj->{_config_file} || $obj->{config_file};
@@ -1859,40 +1872,41 @@ sub _reload_object_config {
 
 	# A non-hash result means nothing could be read: leave the object alone
 	my $new_params = $config ? _section_settings($config, $class, {}) : undef;
+	return 0 unless $new_params;
 
-	if($new_params) {
-		foreach my $key (keys %$new_params) {
-			next if $key =~ /^_/;
+	foreach my $key (keys %$new_params) {
+		next if $key =~ /^_/;
 
-			if($key eq 'logger') {
-				# Only the exact 'logger' key triggers logger reconstruction.
-				# Keys like 'logger.file' are flat config values, not logger specs.
-				# Guard: assign directly for undef (no logger) or literal 'NULL'.
-				# Premise 1: _build_logger handles every other spec type.
-				# Premise 2: undef/NULL need no construction. Conclusion: rebuild only otherwise.
-				my $val = $new_params->{$key};
-				if(!defined($val) || (!ref($val) && $val eq $LOGGER_NULL)) {
-					$obj->{$key} = $val;
-				} else {
-					_reconfigure_logger($obj, $key, $val);
-				}
-			} else {
-				$obj->{$key} = $new_params->{$key};
-			}
-		}
+		my $val = $new_params->{$key};
 
-		$obj->_on_config_reload($new_params) if $obj->can('_on_config_reload');
-
-		# Best effort: the new settings are already in place, so a broken log
-		# sink must not turn a successful reload into a reported failure
-		if($obj->{logger} && $obj->{logger}->can('info')) {
-			local $@;
-			eval { $obj->{logger}->info("Configuration reloaded for $original_class"); 1 };
+		# Only the exact 'logger' key is a logger spec ('logger.file' is a
+		# plain value).  An undef logger is stored as-is.
+		#   Premise 1: _build_logger returns 'NULL' unchanged for 'NULL'.
+		#   Premise 2: it builds a default logger for undef, which is not
+		#              what an explicit "logger: ~" in the file asks for.
+		#   Conclusion: only undef needs its own branch; 'NULL' does not.
+		if($key ne 'logger') {
+			$obj->{$key} = $val;
+		} elsif(defined $val) {
+			_reconfigure_logger($obj, $key, $val);
+		} else {
+			$obj->{$key} = undef;
 		}
 	}
 
-	# Success means usable settings were read; every failure above returned false
-	return $new_params ? 1 : 0;
+	$obj->_on_config_reload($new_params) if $obj->can('_on_config_reload');
+
+	# Best effort: the new settings are already in place, so a broken log
+	# sink must not turn a successful reload into a reported failure.
+	# blessed() first: the logger may be the string 'NULL', and calling
+	# ->can on a string would look up a package of that name.
+	if(blessed($obj->{logger}) && $obj->{logger}->can('info')) {
+		local $@;
+		eval { $obj->{logger}->info("Configuration reloaded for $original_class"); 1 };
+	}
+
+	# Every failure returned 0 above, so reaching here means success
+	return 1;
 }
 
 # Purpose:   Enforce $MAX_CONFIG_FILE_SIZE before a config file is parsed.
@@ -2060,6 +2074,33 @@ there is no i18n layer.  Callers matching on them should match the stable prefix
 (for example C<path traversal> or C<must be a hash reference>).
 
 =back
+
+=head1 DESIGN NOTES
+
+Several checks were removed because earlier code already guarantees their
+outcome.  Each rests on a short argument, repeated next to the code:
+
+=over 4
+
+=item * B<No sort of the files to load.>  If the class's ancestors are found
+child-first and each one is put at the I<front> of the list, then the list is
+base-first.  The primary file belongs to the class itself and is added last.
+So the list is already in load order.
+
+=item * B<The primary file is never checked for duplicates.>  If the search
+for ancestor files skips any path equal to C<config_file>, then C<config_file>
+can never already be in the list.  So only its readability is tested.
+
+=item * B<config_dirs is not re-checked by the private helpers.>  If
+C<configure()> refuses anything but C<undef> or an arrayref, then the
+helpers can treat C<config_dirs // []> as a list without testing its type.
+
+=item * B<On reload, only an undef logger is special.>  The logger builder
+already returns C<'NULL'> unchanged, so only C<undef> needs its own branch.
+
+=back
+
+These are checked one partition at a time by F<t/logic.t>.
 
 =head1 Formal Specification
 

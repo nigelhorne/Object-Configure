@@ -1937,10 +1937,11 @@ subtest '_find_class_config_file() - NEG: directories skipped; bad config_dirs i
 	is($found, $json, 'directory skipped, next extension used');
 	returns_ok($found, { type => 'string' }, 'returns a path string');
 
-	my $result;
-	lives_ok { $result = Object::Configure::_find_class_config_file('Str::Dirs', $base, $dir) }
-		'string config_dirs does not die';
-	ok(!defined($result), 'and finds nothing');
+	# A string config_dirs never reaches this helper: configure(), its only
+	# public caller, croaks first, so the helper relies on that and no longer
+	# re-checks the type.  Prove the premise rather than the helper.
+	throws_ok { Object::Configure::configure('Str::Dirs', { config_file => $base, config_dirs => $dir }) }
+		qr/config_dirs must be an array reference/, 'string config_dirs is stopped by configure()';
 
 	done_testing();
 };

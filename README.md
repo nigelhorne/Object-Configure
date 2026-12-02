@@ -1056,6 +1056,26 @@ when [YAML::XS](https://metacpan.org/pod/YAML%3A%3AXS) is missing.)
 there is no i18n layer.  Callers matching on them should match the stable prefix
 (for example `path traversal` or `must be a hash reference`).
 
+## Design Notes
+
+Several checks were removed because earlier code already guarantees their
+outcome.  Each rests on a short argument, repeated next to the code:
+
+- **No sort of the files to load.**  If the class's ancestors are found
+child-first and each one is put at the _front_ of the list, then the list is
+base-first.  The primary file belongs to the class itself and is added last.
+So the list is already in load order.
+- **The primary file is never checked for duplicates.**  If the search
+for ancestor files skips any path equal to `config_file`, then `config_file`
+can never already be in the list.  So only its readability is tested.
+- **config\_dirs is not re-checked by the private helpers.**  If
+`configure()` refuses anything but `undef` or an arrayref, then the
+helpers can treat `config_dirs // []` as a list without testing its type.
+- **On reload, only an undef logger is special.**  The logger builder
+already returns `'NULL'` unchanged, so only `undef` needs its own branch.
+
+These are checked one partition at a time by `t/logic.t`.
+
 ## Formal Specification
 
 ### Configure

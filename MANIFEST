@@ -25,6 +25,7 @@ t/inheritance.t
 t/instantiate.t
 t/integration.t
 t/locales.t
+t/logic.t
 t/manifest.t
 t/mutant_killer.t
 t/path.t
