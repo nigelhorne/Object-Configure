@@ -1850,4 +1850,122 @@ subtest 'First-time user: repeated calls are stable and do not accumulate state'
 	done_testing();
 };
 
+# #############################################################################
+# SIGUSR1 daisy chaining, end to end: real signals, real files, and child
+# processes for the teardown that happens at program exit.
+# #############################################################################
+
+# A third-party class configured through instantiate()
+{
+	package Chain::Widget;	## no critic (ProhibitMultiplePackages)
+	sub new { my ($class, $params) = @_; return bless { %{$params} }, $class }
+}
+
+# Strategy: the program's own SIGUSR1 handler exists before any object is
+# registered.  After instantiate() registers an object, a real signal (sent
+# to ourselves) must both reload the edited config file AND reach the
+# program's handler.  Then a third party installs a handler on top of ours
+# that chains to us, as well-behaved code does: one signal must reach all
+# three.
+subtest 'Daisy chain: a real SIGUSR1 reloads config and reaches every handler' => sub {
+	plan skip_all => 'SIGUSR1 not available on Windows' if $^O eq $ITEST{windows};
+
+	my $dir  = tempdir(CLEANUP => 1);
+	my $path = create_test_config($dir, 'chain-widget.yml', "---\nChain__Widget:\n  colour: red\n");
+
+	my @seen;
+	local $SIG{USR1} = sub { push @seen, "program:$_[0]" };
+	local $Object::Configure::_original_usr1_handler;
+	local $Object::Configure::_usr1_guard;
+	local %Object::Configure::_object_registry = ();
+	local %Object::Configure::_config_watchers = ();
+
+	my $widget = Object::Configure::instantiate(class => 'Chain::Widget', config_file => $path);
+	is($widget->{colour}, 'red', 'initial value loaded');
+
+	create_test_config($dir, 'chain-widget.yml', "---\nChain__Widget:\n  colour: blue and green\n");
+	kill('USR1', $$);
+	ok(wait_until(sub { @seen && $widget->{colour} eq 'blue and green' }, $ITEST{signal_wait}),
+		'one signal: object reloaded');
+	is_deeply(\@seen, [ 'program:USR1' ], 'one signal: program handler called once, with the signal name');
+
+	my $ours = $SIG{USR1};
+	local $SIG{USR1} = sub { push @seen, 'third-party'; $ours->(@_) };
+	@seen = ();
+	create_test_config($dir, 'chain-widget.yml', "---\nChain__Widget:\n  colour: violet\n");
+	kill('USR1', $$);
+	ok(wait_until(sub { @seen >= 2 && $widget->{colour} eq 'violet' }, $ITEST{signal_wait}),
+		'stacked: object reloaded through the third-party handler');
+	is_deeply(\@seen, [ 'third-party', 'program:USR1' ], 'stacked: every handler called, outermost first');
+	verbose_diag(explain(Object::Configure::get_signal_handler_info()));
+
+	done_testing();
+};
+
+# Child script for the teardown tests.  Its END block is compiled before
+# Object::Configure is loaded, so it runs after the module's END and sees
+# what the teardown left in $SIG{USR1}.
+my $TEARDOWN_CHILD = <<'CHILD';
+use strict;
+use warnings;
+
+my ($out, $mode) = @ARGV;
+our ($program, $top);
+my @log;
+
+END {
+	my $now = $SIG{USR1};
+	my $who = !ref($now)                     ? "string:$now"
+	        : ($program && $now == $program) ? 'program'
+	        : ($top && $now == $top)         ? 'third-party'
+	        :                                  'other';
+	open(my $fh, '>>', $out) or die "$out: $!";
+	print $fh "after_end\t$who\n";
+	close($fh);
+}
+
+use Object::Configure;
+
+$program = sub { push @log, 'program' };
+$SIG{USR1} = $program;
+Object::Configure::register_object('Child::Obj', my $obj = bless {}, 'Child::Obj');
+
+if($mode eq 'on_top') {
+	my $ours = $SIG{USR1};
+	$top = sub { push @log, 'third-party'; $ours->(@_) };
+	$SIG{USR1} = $top;
+}
+
+kill('USR1', $$);
+for (1 .. 100) { last if @log && $log[-1] eq 'program'; select(undef, undef, undef, 0.05) }
+
+open(my $fh, '>', $out) or die "$out: $!";
+print $fh "chain\t@log\n";
+close($fh);
+CHILD
+
+# Strategy: run a real program to completion.  With nothing else touching
+# SIGUSR1, the program's own handler must be back in place after
+# Object::Configure's END; with a third-party handler installed on top of
+# ours, that handler must be left alone.  The exit status must be clean.
+subtest 'Teardown at exit: previous handler restored, later handlers kept' => sub {
+	plan skip_all => 'SIGUSR1 not available on Windows' if $^O eq $ITEST{windows};
+
+	my $dir    = tempdir(CLEANUP => 1);
+	my $script = create_test_config($dir, 'teardown-child.pl', $TEARDOWN_CHILD);
+
+	my %expect = (
+		plain  => { chain => 'program',             after_end => 'program' },
+		on_top => { chain => 'third-party program', after_end => 'third-party' },
+	);
+	foreach my $mode (sort keys %expect) {
+		my $lines = run_child($script, [], $mode);
+		verbose_diag("$mode: @{$lines}");
+		my %got = map { split /\t/, $_, 2 } @{$lines};
+		is_deeply(\%got, $expect{$mode}, "$mode: handlers chained and teardown correct, clean exit");
+	}
+
+	done_testing();
+};
+
 done_testing();

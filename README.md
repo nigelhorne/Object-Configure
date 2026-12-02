@@ -267,6 +267,31 @@ without restarting the program.
 updates every registered object in-place.
 - 5. Your main program calls `disable_hot_reload()` on shutdown.
 
+### Sharing SIGUSR1 With Other Code (Daisy Chaining)
+
+Object::Configure does not take `SIGUSR1` away from code that already uses it.
+When the first object is registered, whatever `$SIG{USR1}` holds is saved and
+Object::Configure's handler is installed in its place.  On every signal, that
+handler:
+
+- 1. reloads the registered objects, then runs the `enable_hot_reload()`
+callback, if any (a failure in either is reported with `carp`, never thrown);
+- 2. calls the saved handler with the same arguments Perl passed (the
+signal name), before returning.
+
+The saved handler may be a coderef or a sub _name_, as `%SIG` allows
+(`'My::Pkg::on_usr1'`, or `'on_usr1'`, which means `main::on_usr1`).
+`DEFAULT` and `IGNORE` need no call.  Anything the saved handler throws
+propagates as it would have without Object::Configure.
+
+When the program ends, the previous handler is put back (in the `DESTROY`
+of a small guard object that lives exactly as long as the installation).
+This is only done if Object::Configure's handler is still the one in
+`$SIG{USR1}`: if other code installed its own handler afterwards, that one
+is left in place, and if it chains to ours the signal still reaches the
+original handler.  Call `restore_signal_handlers()` to put the saved handler
+back immediately and unconditionally.
+
 Private keys (those whose names start with `_`) are never overwritten during
 reload, so internal bookkeeping is safe.
 
@@ -832,8 +857,13 @@ Nothing (void).
 - Pushes a weak reference to `$obj` onto `$_object_registry{$class}`.
 - On the first call ever (for any class): saves the current `$SIG{USR1}`
 and installs Object::Configure's handler.  On UNIX, the handler calls
-`reload_config()` then chains to the prior handler.  On Windows, signal
-installation is skipped but `$_original_usr1_handler` is still set.
+`reload_config()` and the hot-reload callback, then daisy chains to the
+prior handler (coderef or sub name), which is always called, even when the
+reload or callback fails.  See ["Sharing SIGUSR1 with other code (daisy chaining)"](#sharing-sigusr1-with-other-code-daisy-chaining).
+It also creates a guard whose `DESTROY` (run at program end, or by
+`restore_signal_handlers()`) puts the prior handler back if ours is still
+installed.  On Windows, signal installation is skipped but
+`$_original_usr1_handler` is still set.
 
 #### Error Messages
 
@@ -846,12 +876,16 @@ either `$class` or `$obj` was `undef`.
 The `SIGUSR1` handler installed here may also warn (it never dies, since an
 exception there would surface at whatever code the signal interrupted):
 
+- `Object::Configure: hot reload failed: ERROR` --
+`reload_config()` itself died.  The callback and the previous handler are
+still called.
 - `Object::Configure: hot reload callback failed: ERROR` --
 the `callback` given to `enable_hot_reload()` died.  The reload itself has
 already happened and the previous handler is still called.
 - `Object::Configure: Cannot chain to non-code USR1 handler: HANDLER` --
-`$SIG{USR1}` held a sub _name_ (a string other than `DEFAULT` or `IGNORE`)
-when the handler was installed.  It is not called.  Install a coderef instead.
+`$SIG{USR1}` held a string other than `DEFAULT` or `IGNORE` that does not
+name a defined sub (unqualified names are looked up in `main::`, as Perl
+does).  Nothing is called.  Define the sub, or install a coderef.
 
 #### Usage Example
 
@@ -901,6 +935,12 @@ Restore `$SIG{USR1}` to the handler that was in place before
 `register_object()` installed the hot-reload handler, and clear
 `$_original_usr1_handler`.
 
+This explicit call restores unconditionally, even if other code has since
+installed a handler of its own.  The automatic restore at program end is
+more careful: it only puts the previous handler back if Object::Configure's
+handler is still installed.  See
+["Sharing SIGUSR1 with other code (daisy chaining)"](#sharing-sigusr1-with-other-code-daisy-chaining).
+
 Safe to call even when Object::Configure never installed a handler (no-op).
 On Windows this function has no effect (SIGUSR1 does not exist there).
 
@@ -916,6 +956,8 @@ Nothing (void).
 
 - Sets `$SIG{USR1}` back to its saved value (UNIX only).
 - Sets `$_original_usr1_handler` to `undef`.
+- Releases the installation guard (its `DESTROY` then has nothing
+left to do).
 
 #### API Specification
 
@@ -1243,6 +1285,20 @@ forall class in C, obj in O:
     (_original_usr1_handler = empty@pre =>
         (_original_usr1_handler@post = $SIG{USR1}@pre
          $SIG{USR1}@post = reload_config_handler))
+
+Daisy chain (each delivery of SIGUSR1 to reload_config_handler h):
+    let p = _original_usr1_handler (or, once cleared, $SIG{USR1}@install)
+    h(sig) = reload_config(); callback(); call(p, sig)
+    where call(p, sig) = p(sig)             if p in CodeRef
+                       = (main::p)(sig)     if p names a defined sub
+                       = skip               if p in {DEFAULT, IGNORE}
+                       = warn               otherwise
+    and failures in reload_config() and callback() are caught, so
+    call(p, sig) happens exactly once per delivery.
+
+Teardown (guard DESTROY, at END):
+    $SIG{USR1}@pre = h  =>  $SIG{USR1}@post = $SIG{USR1}@install
+    $SIG{USR1}@pre != h =>  $SIG{USR1}@post = $SIG{USR1}@pre
 ```
 
 ### Restore\_Signal\_Handlers

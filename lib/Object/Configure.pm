@@ -13,7 +13,7 @@ use Params::Get 0.13;
 use Readonly;
 use Return::Set;
 use List::Util   qw(any first);
-use Scalar::Util qw(blessed weaken);
+use Scalar::Util qw(blessed reftype weaken);
 use Time::HiRes  qw(time);
 use File::stat;
 use POSIX qw(WNOHANG);
@@ -63,6 +63,12 @@ our %_find_cache  = ();  # "\0"-joined key => file path or undef
 
 # Saved before we install our SIGUSR1 handler so we can chain and restore it.
 our $_original_usr1_handler;
+
+# While our SIGUSR1 handler is installed, this holds an
+# Object::Configure::_Usr1Chain guard.  Releasing it (at END, or by
+# restore_signal_handlers) runs its DESTROY, which puts the previous handler
+# back if ours is still the live one.
+our $_usr1_guard;
 
 =head1 NAME
 
@@ -337,6 +343,36 @@ updates every registered object in-place.
 =item 5. Your main program calls C<disable_hot_reload()> on shutdown.
 
 =back
+
+=head2 Sharing SIGUSR1 with other code (daisy chaining)
+
+Object::Configure does not take C<SIGUSR1> away from code that already uses it.
+When the first object is registered, whatever C<$SIG{USR1}> holds is saved and
+Object::Configure's handler is installed in its place.  On every signal, that
+handler:
+
+=over 4
+
+=item 1. reloads the registered objects, then runs the C<enable_hot_reload()>
+callback, if any (a failure in either is reported with C<carp>, never thrown);
+
+=item 2. calls the saved handler with the same arguments Perl passed (the
+signal name), before returning.
+
+=back
+
+The saved handler may be a coderef or a sub I<name>, as C<%SIG> allows
+(C<'My::Pkg::on_usr1'>, or C<'on_usr1'>, which means C<main::on_usr1>).
+C<DEFAULT> and C<IGNORE> need no call.  Anything the saved handler throws
+propagates as it would have without Object::Configure.
+
+When the program ends, the previous handler is put back (in the C<DESTROY>
+of a small guard object that lives exactly as long as the installation).
+This is only done if Object::Configure's handler is still the one in
+C<$SIG{USR1}>: if other code installed its own handler afterwards, that one
+is left in place, and if it chains to ours the signal still reaches the
+original handler.  Call C<restore_signal_handlers()> to put the saved handler
+back immediately and unconditionally.
 
 Private keys (those whose names start with C<_>) are never overwritten during
 reload, so internal bookkeeping is safe.
@@ -1363,8 +1399,13 @@ Nothing (void).
 
 =item * On the first call ever (for any class): saves the current C<$SIG{USR1}>
 and installs Object::Configure's handler.  On UNIX, the handler calls
-C<reload_config()> then chains to the prior handler.  On Windows, signal
-installation is skipped but C<$_original_usr1_handler> is still set.
+C<reload_config()> and the hot-reload callback, then daisy chains to the
+prior handler (coderef or sub name), which is always called, even when the
+reload or callback fails.  See L</Sharing SIGUSR1 with other code (daisy chaining)>.
+It also creates a guard whose C<DESTROY> (run at program end, or by
+C<restore_signal_handlers()>) puts the prior handler back if ours is still
+installed.  On Windows, signal installation is skipped but
+C<$_original_usr1_handler> is still set.
 
 =back
 
@@ -1386,13 +1427,18 @@ exception there would surface at whatever code the signal interrupted):
 
 =over 4
 
+=item * C<Object::Configure: hot reload failed: ERROR> --
+C<reload_config()> itself died.  The callback and the previous handler are
+still called.
+
 =item * C<Object::Configure: hot reload callback failed: ERROR> --
 the C<callback> given to C<enable_hot_reload()> died.  The reload itself has
 already happened and the previous handler is still called.
 
 =item * C<Object::Configure: Cannot chain to non-code USR1 handler: HANDLER> --
-C<$SIG{USR1}> held a sub I<name> (a string other than C<DEFAULT> or C<IGNORE>)
-when the handler was installed.  It is not called.  Install a coderef instead.
+C<$SIG{USR1}> held a string other than C<DEFAULT> or C<IGNORE> that does not
+name a defined sub (unqualified names are looked up in C<main::>, as Perl
+does).  Nothing is called.  Define the sub, or install a coderef.
 
 =back
 
@@ -1461,8 +1507,18 @@ sub register_object
 
 		return if($^O eq $OS_WINDOWS);
 
-		$SIG{USR1} = sub {
-			reload_config();
+		# Daisy chain: our work runs first, then the handler that was there
+		# before us.  Neither our reload nor the callback may stop the chain:
+		#   Premise 1: anything that dies inside the handler is caught here.
+		#   Premise 2: the previous handler is called after both evals.
+		#   Conclusion: the previous handler always runs, once per signal.
+		my $previous = $_original_usr1_handler;
+		my $handler = sub {
+			{
+				local $@;
+				eval { reload_config(); 1 }
+					or carp(__PACKAGE__, ': hot reload failed: ', $@);
+			}
 			# A dying callback must not escape the signal handler: it would
 			# surface at whatever statement the program happened to be running
 			if(my $cb = $_config_watchers{callback}) {
@@ -1471,16 +1527,19 @@ sub register_object
 					or carp(__PACKAGE__, ': hot reload callback failed: ', $@);
 			}
 
-			if(ref($_original_usr1_handler) eq 'CODE') {
-				# Pass the signal name on, as Perl does when it calls a handler
-				$_original_usr1_handler->(@_);
-			} elsif($_original_usr1_handler eq $SIG_DEFAULT
-			     || $_original_usr1_handler eq $SIG_IGNORE) {
-				# DEFAULT for USR1 is typically a no-op; IGNORE means discard
-			} else {
-				carp(__PACKAGE__, ": Cannot chain to non-code USR1 handler: $_original_usr1_handler");
-			}
+			# The package variable is read at signal time (so the chain target
+			# can be inspected and changed); once it is cleared by a restore,
+			# the handler saved at install time is still honoured, so a
+			# handler that other code installed on top of ours keeps working
+			_chain_usr1_handler($_original_usr1_handler // $previous, @_);
 		};
+
+		$SIG{USR1} = $handler;
+
+		# Created after $SIG{USR1} is set: assigning it frees any older guard,
+		# whose DESTROY then sees that its own handler is no longer live and
+		# leaves ours in place
+		$_usr1_guard = Object::Configure::_Usr1Chain->new($handler, $previous);
 	}
 
 	return;
@@ -1491,6 +1550,12 @@ sub register_object
 Restore C<$SIG{USR1}> to the handler that was in place before
 C<register_object()> installed the hot-reload handler, and clear
 C<$_original_usr1_handler>.
+
+This explicit call restores unconditionally, even if other code has since
+installed a handler of its own.  The automatic restore at program end is
+more careful: it only puts the previous handler back if Object::Configure's
+handler is still installed.  See
+L</Sharing SIGUSR1 with other code (daisy chaining)>.
 
 Safe to call even when Object::Configure never installed a handler (no-op).
 On Windows this function has no effect (SIGUSR1 does not exist there).
@@ -1510,6 +1575,9 @@ Nothing (void).
 =item * Sets C<$SIG{USR1}> back to its saved value (UNIX only).
 
 =item * Sets C<$_original_usr1_handler> to C<undef>.
+
+=item * Releases the installation guard (its C<DESTROY> then has nothing
+left to do).
 
 =back
 
@@ -1531,6 +1599,9 @@ sub restore_signal_handlers
 		$SIG{USR1} = $_original_usr1_handler unless $^O eq $OS_WINDOWS;
 		$_original_usr1_handler = undef;
 	}
+
+	# $SIG{USR1} is no longer ours, so the guard's DESTROY has nothing to do
+	undef $_usr1_guard;
 
 	return;
 }
@@ -1613,6 +1684,34 @@ sub get_signal_handler_info {
 # Private helpers
 # All routines below are implementation details; callers must not rely on them.
 # ----------------------------------------------------------------------------
+
+# Purpose:   Call the SIGUSR1 handler that was installed before ours.
+# Entry:     $previous is what $SIG{USR1} held then: a coderef, 'DEFAULT',
+#            'IGNORE', or a sub name ('main::handler', or 'handler', which
+#            Perl, like us, looks up in package main).  @args is what Perl
+#            passed to our handler (the signal name).
+# Exit:      Returns whatever the previous handler returns, else nothing.
+#            Exceptions from the previous handler propagate, exactly as they
+#            would have had Object::Configure never been loaded.
+# Side:      Warns "Cannot chain to non-code USR1 handler" for a name that
+#            does not resolve to a defined sub.
+sub _chain_usr1_handler {
+	my ($previous, @args) = @_;
+
+	# reftype, not ref: a blessed coderef is still callable
+	return $previous->(@args) if (reftype($previous) // '') eq 'CODE';
+
+	# DEFAULT for USR1 would terminate, but we have already handled the
+	# signal; IGNORE means discard.  Either way, nothing more to do.
+	return if !defined($previous) || $previous eq $SIG_DEFAULT || $previous eq $SIG_IGNORE;
+
+	my $name = ($previous =~ /::/) ? $previous : "main::$previous";
+	my $code = do { no strict 'refs'; defined(&{$name}) ? \&{$name} : undef };  ## no critic (ProhibitNoStrict)
+	return $code->(@args) if $code;
+
+	carp(__PACKAGE__, ": Cannot chain to non-code USR1 handler: $previous");
+	return;
+}
 
 # Purpose:   Consolidate all logger-creation paths into one place.
 #            Called from configure() and _reconfigure_logger() to eliminate
@@ -1985,9 +2084,46 @@ sub _deep_merge {
 }
 
 # Clean up the watcher child and restore signal state on interpreter exit.
+# With a guard, the restore happens in its DESTROY, which leaves alone a
+# handler that other code installed on top of ours.  Without one (Windows,
+# or state set up by hand) fall back to the explicit restore.
 END {
 	disable_hot_reload();
-	restore_signal_handlers();
+	if($_usr1_guard) {
+		undef $_usr1_guard;
+		$_original_usr1_handler = undef;
+	} else {
+		restore_signal_handlers();
+	}
+}
+
+# Guard for our SIGUSR1 handler.  It exists exactly while the handler is
+# installed; its DESTROY undoes the installation.
+package Object::Configure::_Usr1Chain {  ## no critic (ProhibitMultiplePackages)
+	# Entry: $handler is the coderef just put in $SIG{USR1}; $previous is
+	#        what was there before it.
+	sub new {
+		my ($class, $handler, $previous) = @_;
+		return bless { handler => $handler, previous => $previous }, $class;
+	}
+
+	# Put the previous handler back, but only if ours is still live.
+	#   Premise 1: if $SIG{USR1} is no longer our coderef, other code replaced
+	#              it after us, and may be chaining to us.
+	#   Premise 2: overwriting that would silently cut its handler off.
+	#   Conclusion: restore only when $SIG{USR1} is exactly our handler.
+	# Runs at END and during global destruction, so it must not disturb $@,
+	# $! or $? (the program's exit status).
+	sub DESTROY {
+		my ($self) = @_;
+
+		local ($@, $!, $?);
+		my $live = $SIG{USR1};
+		if(ref($live) eq 'CODE' && ref($self->{handler}) eq 'CODE' && $live == $self->{handler}) {
+			$SIG{USR1} = $self->{previous};
+		}
+		return;
+	}
 }
 
 =head1 SEE ALSO
@@ -2258,6 +2394,20 @@ These are checked one partition at a time by F<t/logic.t>.
         (_original_usr1_handler = empty@pre =>
             (_original_usr1_handler@post = $SIG{USR1}@pre
              $SIG{USR1}@post = reload_config_handler))
+
+    Daisy chain (each delivery of SIGUSR1 to reload_config_handler h):
+        let p = _original_usr1_handler (or, once cleared, $SIG{USR1}@install)
+        h(sig) = reload_config(); callback(); call(p, sig)
+        where call(p, sig) = p(sig)             if p in CodeRef
+                           = (main::p)(sig)     if p names a defined sub
+                           = skip               if p in {DEFAULT, IGNORE}
+                           = warn               otherwise
+        and failures in reload_config() and callback() are caught, so
+        call(p, sig) happens exactly once per delivery.
+
+    Teardown (guard DESTROY, at END):
+        $SIG{USR1}@pre = h  =>  $SIG{USR1}@post = $SIG{USR1}@install
+        $SIG{USR1}@pre != h =>  $SIG{USR1}@post = $SIG{USR1}@pre
 
 =head2 restore_signal_handlers
 

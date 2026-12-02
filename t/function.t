@@ -1077,6 +1077,7 @@ Readonly my %CFG => (
 	sig_default    => 'DEFAULT',
 	sig_ignore     => 'IGNORE',
 	windows        => 'MSWin32',
+	exit_status    => 3,	# arbitrary $? value DESTROY must preserve
 );
 
 # Every message the module can emit, spelled once.  Croak appends " at FILE
@@ -1096,6 +1097,7 @@ Readonly my %MSG => (
 	reload_trav    => 'Object::Configure: _reload_object_config: refusing path with traversal sequences: ',
 	cant_load      => q{Warning: Can't load configuration from },
 	no_chain       => 'Object::Configure: Cannot chain to non-code USR1 handler: ',
+	hot_failed     => 'Object::Configure: hot reload failed: ',
 );
 
 # Regex for a croak: the whole message, then Carp's " at " location suffix
@@ -2084,5 +2086,116 @@ subtest 'No memory cycles in results or module state' => sub {
 	done_testing();
 };
 
-done_testing();
+# =============================================================================
+# SIGUSR1 daisy chaining (white box)
+# =============================================================================
 
+# Named handlers for the chaining tests (Perl resolves unqualified %SIG names
+# in main::, so one of them lives there)
+my @chain_calls;
+sub main::fn_chain_named { push @chain_calls, [ 'named', @_ ]; return 'named-ret' }
+sub Fn::Chain::qualified { push @chain_calls, [ 'qualified', @_ ]; return 'qual-ret' }
+
+# Strategy: one call per kind of previous handler.  A coderef (plain or
+# blessed) and a defined sub name are called with the signal name and their
+# return value passed back; DEFAULT, IGNORE and undef do nothing silently;
+# a name with no sub behind it warns; an exception from the previous handler
+# propagates unchanged (Object::Configure must not swallow it).
+subtest '_chain_usr1_handler() - every kind of previous handler' => sub {
+	my @warnings;
+	local $SIG{__WARN__} = sub { push @warnings, @_ };
+
+	my @got;
+	my $code = sub { @got = @_; return 'code-ret' };
+	is(Object::Configure::_chain_usr1_handler($code, $CFG{signal_name}), 'code-ret', 'coderef: return value passed back');
+	is_deeply(\@got, [ $CFG{signal_name} ], 'coderef: receives the signal name');
+
+	my $blessed = bless sub { return 'blessed-ret' }, 'Fn::Callable';
+	is(Object::Configure::_chain_usr1_handler($blessed, $CFG{signal_name}), 'blessed-ret', 'blessed coderef is called');
+
+	@chain_calls = ();
+	is(Object::Configure::_chain_usr1_handler('Fn::Chain::qualified', $CFG{signal_name}), 'qual-ret', 'qualified name is called');
+	is(Object::Configure::_chain_usr1_handler('fn_chain_named', $CFG{signal_name}), 'named-ret', 'unqualified name resolves in main::');
+	is_deeply(\@chain_calls, [ [ 'qualified', $CFG{signal_name} ], [ 'named', $CFG{signal_name} ] ], 'named handlers got the signal name');
+
+	foreach my $quiet ($CFG{sig_default}, $CFG{sig_ignore}, undef) {
+		my @ret = Object::Configure::_chain_usr1_handler($quiet, $CFG{signal_name});
+		is(scalar(@ret), 0, 'previous ' . ($quiet // 'undef') . ': nothing called, nothing returned');
+	}
+	is(scalar(@warnings), 0, 'no warnings so far');
+
+	Object::Configure::_chain_usr1_handler('Fn::Chain::missing', $CFG{signal_name});
+	like($warnings[0] // '', prefix_re("$MSG{no_chain}Fn::Chain::missing"), 'undefined name warns');
+
+	throws_ok { Object::Configure::_chain_usr1_handler(sub { die "prev died\n" }, $CFG{signal_name}) }
+		qr/\Aprev died\n\z/, 'exception from the previous handler propagates unchanged';
+
+	done_testing();
+};
+
+# Strategy: the guard's DESTROY is the teardown.  Three states: our handler
+# still live (restore the previous one), another handler on top of ours
+# (leave it), and the error variables, which DESTROY must not disturb
+# because it runs at END and in global destruction.
+subtest 'Object::Configure::_Usr1Chain DESTROY - restores only while ours is live' => sub {
+	plan skip_all => 'SIGUSR1 not available on Windows' if $^O eq $CFG{windows};
+
+	my $previous = sub { 'previous' };
+	my $ours     = sub { 'ours' };
+	my $on_top   = sub { 'on top' };
+
+	{
+		local $SIG{USR1} = $ours;
+		my $guard = Object::Configure::_Usr1Chain->new($ours, $previous);
+		undef $guard;
+		is($SIG{USR1}, $previous, 'ours live: previous handler put back');
+	}
+	{
+		local $SIG{USR1} = $on_top;
+		my $guard = Object::Configure::_Usr1Chain->new($ours, $previous);
+		undef $guard;
+		is($SIG{USR1}, $on_top, 'another handler on top: left in place');
+	}
+	{
+		local $SIG{USR1} = $ours;
+		my $guard = Object::Configure::_Usr1Chain->new($ours, $CFG{sig_default});
+		local $@ = $CFG{sentinel};
+		local $! = ENOENT;
+		local $? = $CFG{exit_status};
+		undef $guard;
+		is($SIG{USR1}, $CFG{sig_default}, 'string previous handler put back');
+		is_deeply([ $@, $! + 0, $? ], [ $CFG{sentinel}, ENOENT, $CFG{exit_status} ], '$@, $! and $? untouched');
+	}
+
+	done_testing();
+};
+
+# Strategy: the installed handler must reach the previous handler even when
+# its own work fails.  reload_config() is mocked to die; the failure is
+# reported with the documented text and the previous handler still runs.
+subtest 'register_object() handler - failing reload still chains' => sub {
+	plan skip_all => 'SIGUSR1 not available on Windows' if $^O eq $CFG{windows};
+
+	my @received;
+	local $SIG{USR1} = sub { @received = @_ };
+	local $Object::Configure::_original_usr1_handler;
+	local $Object::Configure::_usr1_guard;
+	local %Object::Configure::_object_registry = ();
+	local %Object::Configure::_config_watchers = ();
+
+	Object::Configure::register_object('Fn::ChainFail', my $obj = bless {}, 'Fn::ChainFail');
+	my $installed = $SIG{USR1};
+	isa_ok($Object::Configure::_usr1_guard, 'Object::Configure::_Usr1Chain', 'guard created at install');
+
+	my $guard = mock_scoped('Object::Configure::reload_config' => sub { die "reload broke\n" });
+	my @warnings;
+	local $SIG{__WARN__} = sub { push @warnings, @_ };
+
+	lives_ok { $installed->($CFG{signal_name}) } 'failing reload does not escape the handler';
+	like($warnings[0] // '', prefix_re("$MSG{hot_failed}reload broke"), 'failure reported');
+	is_deeply(\@received, [ $CFG{signal_name} ], 'previous handler still called');
+
+	done_testing();
+};
+
+done_testing();

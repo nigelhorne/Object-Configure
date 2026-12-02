@@ -66,6 +66,7 @@ my %ledger = (
 	msg_register_not_blessed    => 'Object::Configure::register_object: $obj must be a blessed reference',
 	msg_handler_cb_failed       => 'Object::Configure: hot reload callback failed: ERROR',
 	msg_handler_no_chain        => 'Object::Configure: Cannot chain to non-code USR1 handler: HANDLER',
+	msg_handler_reload_failed   => 'Object::Configure: hot reload failed: ERROR',
 
 	# Return states
 	ret_configure_hashref       => 'configure() returns a hashref',
@@ -83,6 +84,10 @@ my %ledger = (
 	ret_reload_count            => 'reload_config() returns the count of reloaded objects',
 	ret_reload_zero             => 'reload_config() returns 0 when nothing was reloaded',
 	ret_register_void           => 'register_object() returns nothing',
+	ret_register_chain          => 'SIGUSR1 handler runs reload, callback, then the previous handler',
+	ret_register_named_chain    => 'a previous handler given as a sub name is called',
+	ret_teardown_restore        => 'teardown (guard DESTROY) restores the previous handler while ours is live',
+	ret_teardown_on_top         => 'teardown leaves a handler installed on top of ours',
 	ret_restore_void            => 'restore_signal_handlers() returns nothing and clears the record',
 	ret_info_hashref            => 'get_signal_handler_info() returns a hashref with the four documented keys',
 
@@ -663,6 +668,7 @@ Readonly my %MSG => (
 	reg_blessed    => 'Object::Configure::register_object: $obj must be a blessed reference',
 	cb_failed      => 'Object::Configure: hot reload callback failed: ',
 	no_chain       => 'Object::Configure: Cannot chain to non-code USR1 handler: ',
+	hot_failed     => 'Object::Configure: hot reload failed: ',
 );
 
 # A croak is the full message followed by Carp's " at FILE line N."
@@ -1107,6 +1113,104 @@ subtest 'Global state: no public routine touches $@, $!, $_ or alarm()' => sub {
 			cmp_ok($remaining, '>', $CFG{alarm_seconds} - $CFG{alarm_slack}, "$name: alarm still pending"),
 		);
 		covered("global_$name", !grep { !$_ } @results);
+	}
+
+	done_testing();
+};
+
+# ---------------------------------------------------------------------------
+# register_object() - SIGUSR1 daisy chaining and teardown
+# ---------------------------------------------------------------------------
+
+# Strategy: reload_config() and the callback are replaced with recorders, so
+# one signal shows the documented order: reload, callback, then the handler
+# that was installed before us (with the signal name).  A failing reload is
+# reported and the chain still completes.  A previous handler given as a sub
+# name is called as well.
+subtest 'register_object() - daisy chains to the previous handler' => sub {
+	if($^O eq $CFG{windows}) {
+		not_applicable('no SIGUSR1 handler is installed on Windows',
+			qw(ret_register_chain ret_register_named_chain msg_handler_reload_failed));
+		plan skip_all => 'SIGUSR1 not available on Windows';
+	}
+
+	my @order;
+	local $SIG{USR1} = sub { push @order, [ 'previous', @_ ] };
+	local $Object::Configure::_original_usr1_handler;
+	local $Object::Configure::_usr1_guard;
+	local %Object::Configure::_object_registry = ();
+	local %Object::Configure::_config_watchers = (callback => sub { push @order, ['callback'] });
+
+	my $reload = sub { push @order, ['reload']; return 0 };
+	my $guard  = mock_scoped('Object::Configure::reload_config' => sub { $reload->(@_) });
+
+	Object::Configure::register_object('Unit::Chain', my $obj = bless {}, 'Unit::Chain');
+	my $installed = $SIG{USR1};
+
+	$installed->($CFG{signal_name});
+	covered('ret_register_chain', is_deeply(\@order,
+		[ ['reload'], ['callback'], [ 'previous', $CFG{signal_name} ] ],
+		'reload, then callback, then the previous handler with the signal name'));
+
+	@order = ();
+	$reload = sub { die "reload exploded\n" };
+	my @warnings;
+	{
+		local $SIG{__WARN__} = sub { push @warnings, @_ };
+		$installed->($CFG{signal_name});
+	}
+	my $ok = like($warnings[0] // '', prefix_re("$MSG{hot_failed}reload exploded"), 'reload failure reported');
+	$ok = is_deeply(\@order, [ ['callback'], [ 'previous', $CFG{signal_name} ] ],
+		'callback and previous handler still run') && $ok;
+	covered('msg_handler_reload_failed', $ok);
+
+	# Named previous handler: a fresh installation over a sub name
+	@order = ();
+	$reload = sub { return 0 };
+	local $Object::Configure::_original_usr1_handler;
+	local $SIG{USR1} = 'Unit::Chain::named_previous';
+	no warnings 'once';
+	local *Unit::Chain::named_previous = sub { push @order, [ 'named', @_ ] };
+	Object::Configure::register_object('Unit::Chain', $obj);
+	$SIG{USR1}->($CFG{signal_name});
+	covered('ret_register_named_chain', is_deeply($order[-1], [ 'named', $CFG{signal_name} ],
+		'previous handler given by name is called'));
+
+	done_testing();
+};
+
+# Strategy: teardown is the guard's DESTROY.  Releasing the guard while our
+# handler is live puts the previous handler back; releasing it after other
+# code has installed a handler on top of ours leaves that handler alone.
+subtest 'register_object() - teardown restores the previous handler politely' => sub {
+	if($^O eq $CFG{windows}) {
+		not_applicable('no SIGUSR1 handler is installed on Windows',
+			qw(ret_teardown_restore ret_teardown_on_top));
+		plan skip_all => 'SIGUSR1 not available on Windows';
+	}
+
+	local %Object::Configure::_object_registry = ();
+	my $previous = sub { 'previous' };
+
+	{
+		local $SIG{USR1} = $previous;
+		local $Object::Configure::_original_usr1_handler;
+		local $Object::Configure::_usr1_guard;
+		Object::Configure::register_object('Unit::Teardown', my $obj = bless {}, 'Unit::Teardown');
+		isnt($SIG{USR1}, $previous, 'our handler installed');
+		undef $Object::Configure::_usr1_guard;
+		covered('ret_teardown_restore', is($SIG{USR1}, $previous, 'previous handler restored'));
+	}
+
+	{
+		local $SIG{USR1} = $previous;
+		local $Object::Configure::_original_usr1_handler;
+		local $Object::Configure::_usr1_guard;
+		Object::Configure::register_object('Unit::Teardown', my $obj = bless {}, 'Unit::Teardown');
+		my $on_top = sub { 'third party' };
+		$SIG{USR1} = $on_top;
+		undef $Object::Configure::_usr1_guard;
+		covered('ret_teardown_on_top', is($SIG{USR1}, $on_top, 'handler installed on top is left alone'));
 	}
 
 	done_testing();
