@@ -27,6 +27,7 @@ on 'configure' => sub {
 };
 
 on 'test' => sub {
+	requires 'Config';   # t/integration.t and t/transition.t: $Config{path_sep}
 	requires 'Errno';
 	requires 'File::Temp';
 	requires 'IO::Handle';

@@ -183,20 +183,20 @@ Object::Configure::disable_hot_reload();    # clean shutdown
 
 ```perl
 # Shell:
-#   export My__Module__log_level=debug
-#   export My__Module__timeout=120
+#   export My__Worker__log_level=debug
+#   export My__Worker__timeout=120
 
-package My::Module;
+package My::Worker;
 use Object::Configure;
 
 sub new {
     my ($class, %args) = @_;
-    # configure() picks up My__Module__* env vars automatically.
+    # configure() picks up My__Worker__* env vars automatically.
     my $params = Object::Configure::configure($class, \%args);
     return bless $params, $class;
 }
 
-my $obj = My::Module->new;
+my $obj = My::Worker->new;
 # $obj->{log_level} eq 'debug'   $obj->{timeout} == 120
 ```
 
@@ -208,7 +208,7 @@ use Object::Configure;
 
 # One cache for the whole program.  Each config file is then parsed
 # once, not once per object, until it (or the environment) changes.
-my $cache = CHI->new(driver => 'Memory', global => 1);
+our $cache = CHI->new(driver => 'Memory', global => 1);
 
 package My::Request;
 
@@ -299,7 +299,8 @@ sub-second precision where the filesystem keeps it);
 - every other file Config::Abstraction read for it (`base.*`,
 `local.*` and the like), which is checked again on every hit
 (Config::Abstraction 0.44 or later; with an older one only the file itself);
-- the class's `CLASS__*` environment variables, the environment name
+- the class's `CLASS__*` environment variables (matched in any case,
+as Config::Abstraction reads them), the environment name
 (`CLASS__ENV`, `PLACK_ENV`, `NODE_ENV`), the encryption key settings,
 `HOME`, `DOCUMENT_ROOT`, `CONFIG_DIR` and `SCRIPT_NAME`;
 - `--CLASS__key=value` arguments in `@ARGV`, the current directory,
@@ -1309,8 +1310,9 @@ A hashref with these keys:
 Object::Configure installed its handler, or `undef` if no handler was saved yet.
 - `current_usr1` -- the currently installed `$SIG{USR1}` handler (coderef,
 `'DEFAULT'`, `'IGNORE'`, or `undef`).
-- `hot_reload_active` -- `1` if `$_original_usr1_handler` is defined,
-`''` otherwise.
+- `hot_reload_active` -- `1` if Object::Configure's `SIGUSR1` handler
+is installed (`$_original_usr1_handler` is defined), `''` otherwise.  Always
+`''` on Windows, which has no `SIGUSR1`.
 - `watcher_pid` -- the PID of the background watcher child, or `undef`
 if `enable_hot_reload()` has not been called (or the watcher has been stopped).
 
@@ -1738,7 +1740,8 @@ Post-condition:
 forall result in IH:
     result.original_usr1 = _original_usr1_handler
     result.current_usr1 = $SIG{USR1}
-    result.hot_reload_active = (_original_usr1_handler != empty)
+    result.hot_reload_active = (_original_usr1_handler != empty
+                                and $^O != 'MSWin32')
     result.watcher_pid = _config_watchers.pid
 ```
 
@@ -1812,6 +1815,10 @@ S1, S2   other code assigns $SIG{USR1}    same*    *our handler is no longer liv
                                                    sets 'DEFAULT', a signal ends
                                                    the program); at program end
                                                    its handler is kept
+any      reload_config(), called directly same     step 1 of RELOADING only: every
+                                                   registered object is re-read;
+                                                   the callback and the previous
+                                                   handler are not called
 any      configure() reads a file         same     the file is remembered; a
                                                    watcher started LATER checks it
 S2       the program dies without END     (end)    the watcher notices within one
@@ -1821,6 +1828,12 @@ any      program END                      (end)    watcher stopped as by
                                                    saved handler is put back, but
                                                    only if ours is still installed
 ```
+
+On Windows there is no `SIGUSR1`, so the process stays in S0:
+`register_object()` only saves `$SIG{USR1}` (so that
+`restore_signal_handlers()` is safe), `enable_hot_reload()` returns without
+starting a watcher, and `get_signal_handler_info()` reports
+`hot_reload_active` as false.
 
 RELOADING runs these steps, in this order, once per signal:
 

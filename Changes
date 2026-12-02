@@ -63,6 +63,9 @@ Revision history for Object::Configure - Runtime Configuration for an Object
 	  restore_signal_handlers() still restores unconditionally.
 
 	[ Bug Fixes ]
+	- get_signal_handler_info() reported hot_reload_active as true on
+	  Windows after register_object(), although hot reload does not run
+	  there.  It is now always false on Windows.
 	- With the new 'cache' argument, changing a class's environment
 	  variable (CLASS__key) did not invalidate its cached settings on
 	  Windows, or on any platform when the variable's name was written in

@@ -49,6 +49,7 @@ WriteMakefile(
 		'Storable' => 0,	# dclone of cached settings
 		'Time::HiRes' => 0,
 	}, TEST_REQUIRES => {
+		'Config' => 0,	# t/integration.t and t/transition.t: $Config{path_sep}
 		'Errno' => 0,
 		'File::Temp' => 0,
 		'IO::Handle' => 0,
@@ -67,6 +68,9 @@ WriteMakefile(
 	clean	 => { FILES => 'Object-Configure-*', },
 	META_MERGE => {	# https://perldoc.perl.org/CPAN::Meta::Spec
 		'meta-spec' => { version => 2 },
+		no_index => {
+			package => [ 'Object::Configure::_Usr1Chain' ],	# internal guard class
+		},
 		prereqs => {
 			runtime => {
 				recommends => {

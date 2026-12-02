@@ -774,13 +774,15 @@ subtest 'register_object() - stores a weak reference to the object' => sub {
 # =============================================================================
 # get_signal_handler_info() — hot_reload_active reflects real state
 # =============================================================================
+Readonly my $WINDOWS => 'MSWin32';	# Windows has no SIGUSR1, so never active
+
 subtest 'get_signal_handler_info() - hot_reload_active matches $_original_usr1_handler state' => sub {
 	my $info = Object::Configure::get_signal_handler_info();
 
 	is(
-		$info->{hot_reload_active},
-		defined($Object::Configure::_original_usr1_handler) ? 1 : 0,
-		'hot_reload_active is true IFF $_original_usr1_handler is defined'
+		$info->{hot_reload_active} ? 1 : 0,
+		(defined($Object::Configure::_original_usr1_handler) && $^O ne $WINDOWS) ? 1 : 0,
+		'hot_reload_active is true IFF $_original_usr1_handler is defined (never on Windows)'
 	);
 
 	done_testing();

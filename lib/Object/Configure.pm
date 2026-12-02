@@ -120,7 +120,7 @@ Object::Configure - Runtime Configuration for an Object
 
 =cut
 
-our $VERSION = 0.27;
+our $VERSION = '0.27';
 
 =head1 DESCRIPTION
 
@@ -320,20 +320,20 @@ C<Object::Configure::configure(...)>.  The module exports nothing.
 =head2 Example 5: Override settings with environment variables (no file needed)
 
     # Shell:
-    #   export My__Module__log_level=debug
-    #   export My__Module__timeout=120
+    #   export My__Worker__log_level=debug
+    #   export My__Worker__timeout=120
 
-    package My::Module;
+    package My::Worker;
     use Object::Configure;
 
     sub new {
         my ($class, %args) = @_;
-        # configure() picks up My__Module__* env vars automatically.
+        # configure() picks up My__Worker__* env vars automatically.
         my $params = Object::Configure::configure($class, \%args);
         return bless $params, $class;
     }
 
-    my $obj = My::Module->new;
+    my $obj = My::Worker->new;
     # $obj->{log_level} eq 'debug'   $obj->{timeout} == 120
 
 =head2 Example 6: Make constructors faster with a cache
@@ -343,7 +343,7 @@ C<Object::Configure::configure(...)>.  The module exports nothing.
 
     # One cache for the whole program.  Each config file is then parsed
     # once, not once per object, until it (or the environment) changes.
-    my $cache = CHI->new(driver => 'Memory', global => 1);
+    our $cache = CHI->new(driver => 'Memory', global => 1);
 
     package My::Request;
 
@@ -429,7 +429,8 @@ sub-second precision where the filesystem keeps it);
 C<local.*> and the like), which is checked again on every hit
 (Config::Abstraction 0.44 or later; with an older one only the file itself);
 
-=item * the class's C<CLASS__*> environment variables, the environment name
+=item * the class's C<CLASS__*> environment variables (matched in any case,
+as Config::Abstraction reads them), the environment name
 (C<CLASS__ENV>, C<PLACK_ENV>, C<NODE_ENV>), the encryption key settings,
 C<HOME>, C<DOCUMENT_ROOT>, C<CONFIG_DIR> and C<SCRIPT_NAME>;
 
@@ -2074,8 +2075,9 @@ Object::Configure installed its handler, or C<undef> if no handler was saved yet
 =item * C<current_usr1> -- the currently installed C<$SIG{USR1}> handler (coderef,
 C<'DEFAULT'>, C<'IGNORE'>, or C<undef>).
 
-=item * C<hot_reload_active> -- C<1> if C<$_original_usr1_handler> is defined,
-C<''> otherwise.
+=item * C<hot_reload_active> -- C<1> if Object::Configure's C<SIGUSR1> handler
+is installed (C<$_original_usr1_handler> is defined), C<''> otherwise.  Always
+C<''> on Windows, which has no C<SIGUSR1>.
 
 =item * C<watcher_pid> -- the PID of the background watcher child, or C<undef>
 if C<enable_hot_reload()> has not been called (or the watcher has been stopped).
@@ -2122,7 +2124,9 @@ sub get_signal_handler_info {
 	return {
 		original_usr1    => $_original_usr1_handler,
 		current_usr1     => $SIG{USR1},
-		hot_reload_active => defined $_original_usr1_handler,
+		# Windows has no SIGUSR1: the previous handler is saved but nothing
+		# is installed, so hot reload is never active there.
+		hot_reload_active => ($^O ne $OS_WINDOWS) && defined($_original_usr1_handler),
 		watcher_pid      => $_config_watchers{pid},
 	};
 }
@@ -3265,7 +3269,8 @@ keys and the values of a mapping.
     forall result in IH:
         result.original_usr1 = _original_usr1_handler
         result.current_usr1 = $SIG{USR1}
-        result.hot_reload_active = (_original_usr1_handler != empty)
+        result.hot_reload_active = (_original_usr1_handler != empty
+                                    and $^O != 'MSWin32')
         result.watcher_pid = _config_watchers.pid
 
 =head1 STATE DIAGRAM
@@ -3335,6 +3340,10 @@ C<get_signal_handler_info()> to see the current state.
                                                        sets 'DEFAULT', a signal ends
                                                        the program); at program end
                                                        its handler is kept
+    any      reload_config(), called directly same     step 1 of RELOADING only: every
+                                                       registered object is re-read;
+                                                       the callback and the previous
+                                                       handler are not called
     any      configure() reads a file         same     the file is remembered; a
                                                        watcher started LATER checks it
     S2       the program dies without END     (end)    the watcher notices within one
@@ -3343,6 +3352,12 @@ C<get_signal_handler_info()> to see the current state.
                                                        disable_hot_reload(); then the
                                                        saved handler is put back, but
                                                        only if ours is still installed
+
+On Windows there is no C<SIGUSR1>, so the process stays in S0:
+C<register_object()> only saves C<$SIG{USR1}> (so that
+C<restore_signal_handlers()> is safe), C<enable_hot_reload()> returns without
+starting a watcher, and C<get_signal_handler_info()> reports
+C<hot_reload_active> as false.
 
 RELOADING runs these steps, in this order, once per signal:
 

@@ -1104,7 +1104,8 @@ subtest 'restore_signal_handlers() / get_signal_handler_info() - documented retu
 	my $info = Object::Configure::get_signal_handler_info();
 	my $ok = returns_ok($info, { type => 'hashref' }, 'info is a hashref');
 	$ok = is_deeply([ sort keys %{$info} ], $CFG{info_keys}, 'exactly the documented keys') && $ok;
-	$ok = ok($info->{hot_reload_active}, 'handler recorded') && $ok;
+	# Windows has no SIGUSR1: the handler is saved but never active there
+	$ok = is($info->{hot_reload_active} ? 1 : 0, $^O eq $CFG{windows} ? 0 : 1, 'handler recorded') && $ok;
 	covered('ret_info_hashref', $ok);
 
 	my @ret = Object::Configure::restore_signal_handlers();

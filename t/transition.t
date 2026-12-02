@@ -646,12 +646,10 @@ subtest 'State: S0 -> Trigger: SIGUSR1 -> no transition (Object::Configure does 
 	done_testing();
 };
 
-# TODO: FSM Discrepancy - reload_config() is a public function that can be
-# called in any state, but the transition table lists no row for it: the
-# diagram only reaches RELOADING through SIGUSR1.  The code treats it as a
-# self-loop that updates objects without the callback or the previous
-# handler; this test enforces that behaviour until the table gains a row.
-subtest 'State: S0 / S1 / S2 -> Trigger: reload_config() called directly -> same state (undocumented)' => sub {
+# Row "any / reload_config(), called directly / same": a self-loop that runs
+# step 1 of RELOADING only - objects are updated, but neither the callback
+# nor the previous handler is called.
+subtest 'State: S0 / S1 / S2 -> Trigger: reload_config() called directly -> same state' => sub {
 	in_fresh_state(sub {
 		my $file = write_config(config_path(), 'v1');
 		my $obj  = new_object($file);
@@ -669,12 +667,10 @@ subtest 'State: S0 / S1 / S2 -> Trigger: reload_config() called directly -> same
 	done_testing();
 };
 
-# TODO: FSM Discrepancy - on Windows, register_object() saves the previous
-# handler without installing one (documented under register_object), so
-# get_signal_handler_info() reports hot_reload_active even though nothing is
-# installed: the snapshot says S1 while the machine is really S0.  The test
-# simulates Windows through $^O and checks the parts that must hold: no
-# handler is installed and no watcher is ever started.
+# The Windows paragraph under the table: there is no SIGUSR1, so the process
+# stays in S0.  register_object() saves the previous handler without
+# installing one, no watcher is started, and get_signal_handler_info()
+# reports hot_reload_active false.  Windows is simulated through $^O.
 subtest 'Windows (simulated): no trigger installs a handler or starts a watcher' => sub {
 	in_fresh_state(sub {
 		local $^O = $CFG{windows};
@@ -684,7 +680,8 @@ subtest 'Windows (simulated): no trigger installs a handler or starts a watcher'
 		is(scalar(@ret), 0, 'enable_hot_reload() returns empty');
 		ok(!defined(Object::Configure::get_signal_handler_info()->{watcher_pid}), 'no watcher');
 		is($SIG{USR1}, $CFG{sig_default}, 'no handler installed');
-		ok(Object::Configure::get_signal_handler_info()->{hot_reload_active}, 'yet reported active (the discrepancy)');
+		ok(!Object::Configure::get_signal_handler_info()->{hot_reload_active}, 'reported inactive');
+		is(state_of(), $STATE{idle}, 'still in S0');
 		Object::Configure::restore_signal_handlers();
 	});
 	done_testing();
