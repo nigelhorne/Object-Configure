@@ -31,6 +31,19 @@ Revision history for Object::Configure - Runtime Configuration for an Object
 	  Previously it started a pseudo-process that polled forever.
 	- reload_config() now counts only objects that actually had a
 	  config file re-read, as documented.
+	- _config_file is now set only when a config file was really
+	  loaded, as documented, and holds the full path when the file was
+	  found through config_dirs.  Previously it held whatever name you
+	  passed even if nothing was found, so instantiate() registered the
+	  object for hot reload of a file that did not exist.
+	- A hot-reload callback that dies no longer throws out of the
+	  SIGUSR1 handler into whatever code happened to be running; the
+	  error is reported with carp and the reload carries on.
+	  A previously installed coderef handler is now passed the signal
+	  name when it is chained, as Perl itself would pass it.
+	- disable_hot_reload() now always clears the watcher state.  If the
+	  recorded pid was missing or 0 the state was left behind, and
+	  enable_hot_reload() then refused ever to start a watcher again.
 
 	[ Changes ]
 	- Error messages for an unreadable or path-traversing config_file
@@ -41,6 +54,9 @@ Revision history for Object::Configure - Runtime Configuration for an Object
 	  HASH reference".
 	- enable_hot_reload() croaks if callback is given but is not a code
 	  reference, instead of failing later inside the SIGUSR1 handler.
+	- configure() croaks with "config_dirs must be an array reference"
+	  when config_dirs is a string, instead of Perl's "Can't use string
+	  as an ARRAY ref".
 	- Documentation fixes and new LIMITATIONS entries (hot reload
 	  re-reads only the most specific file; removed keys stay on the
 	  object; the watcher only knows files loaded before it started).

@@ -450,7 +450,9 @@ A hashref containing all merged configuration keys plus:
 
 =item * C<logger> -- a L<Log::Abstraction> instance, or the string C<'NULL'>.
 
-=item * C<_config_file> -- path of the primary config file (only if one was loaded).
+=item * C<_config_file> -- path of the primary config file that was actually read
+(the full path when it was found through C<config_dirs>).  Absent if no file was
+loaded.
 
 =item * C<_config_files> -- arrayref of every config file that was loaded (only if
 at least one was loaded).
@@ -486,6 +488,10 @@ An environment variable set a C<config_path> value containing C<..>.
 =item * C<Object::Configure: configure: params must be a hash reference> --
 the second argument was not a hashref.  Call C<configure($class, \%args)>, not
 C<configure($class, %args)>.
+
+=item * C<Object::Configure: configure: config_dirs must be an array reference> --
+C<config_dirs> was a string or other non-arrayref.  Wrap a single directory in
+brackets: C<config_dirs =E<gt> ['/etc/myapp']>.
 
 =back
 
@@ -581,6 +587,12 @@ sub configure {
 	croak(__PACKAGE__, ': configure: params must be a hash reference')
 		unless ref($params) eq 'HASH';
 
+	# A plain string here used to die deep inside the search with Perl's
+	# "Can't use string as an ARRAY ref".  Checked before the coderef stash
+	# below, which would otherwise hide a coderef config_dirs from this test.
+	croak(__PACKAGE__, ': configure: config_dirs must be an array reference')
+		if defined($params->{'config_dirs'}) && ref($params->{'config_dirs'}) ne 'ARRAY';
+
 	# Work on a shallow copy: the stashing below deletes keys, and on the
 	# config-file path those keys were never put back into the caller's hash,
 	# so a caller re-using its args hash silently lost coderefs and loggers.
@@ -629,6 +641,7 @@ sub configure {
 
 	my @config_files_to_load = ();
 	my %tracked_files        = ();
+	my $primary_file;		# the path actually read for config_file, if any
 
 	if($config_file) {
 		# Fail early so the error message carries the OS errno string while $!
@@ -649,6 +662,9 @@ sub configure {
 
 			if($ancestor_config_file && -r $ancestor_config_file && !$tracked_files{$ancestor_config_file}) {
 				push @config_files_to_load, { file => $ancestor_config_file, class => $ancestor_class };
+				# The class's own file stands in as the primary (e.g. config_file
+				# found only via config_dirs); a readable config_file below overrides it
+				$primary_file = $ancestor_config_file if $ancestor_class eq $original_class;
 				$tracked_files{$ancestor_config_file} = 1;
 				$_config_file_stats{$ancestor_config_file} = stat($ancestor_config_file)
 					if -f $ancestor_config_file;
@@ -658,6 +674,7 @@ sub configure {
 		# Premise: $config_file is true (we are inside if($config_file) above).
 		if(!$tracked_files{$config_file} && -r $config_file) {
 			push @config_files_to_load, { file => $config_file, class => $original_class };
+			$primary_file = $config_file;
 			$tracked_files{$config_file} = 1;
 			$_config_file_stats{$config_file} = stat($config_file)
 				if -f $config_file;
@@ -668,6 +685,7 @@ sub configure {
 				my $candidate = File::Spec->catfile($dir, $config_file);
 				if(-r $candidate) {
 					push @config_files_to_load, { file => $candidate, class => $original_class };
+					$primary_file = $candidate;
 					# Track it so hot reload notices edits; without this a file found
 					# only through config_dirs was never watched
 					$_config_file_stats{$candidate} = stat($candidate) if -f $candidate;
@@ -777,8 +795,11 @@ sub configure {
 	my $logger_spec = defined($array_logger) ? $array_logger : $params->{'logger'};
 	$params->{'logger'} = _build_logger($logger_spec, $carp_on_warn, $croak_on_error);
 
+	# Record the path that was really read (which for a config_dirs hit is the
+	# full path, not the bare name given), and nothing at all if no file was
+	# loaded, so instantiate() does not register objects for a missing file
 	if(!exists($params->{_config_file})) {
-		$params->{_config_file} = $config_file if defined $config_file;
+		$params->{_config_file} = $primary_file if defined $primary_file;
 	}
 	if(!exists($params->{_config_files})) {
 		$params->{_config_files} = [ map { $_->{file} } @config_files_to_load ]
@@ -924,8 +945,10 @@ is silently replaced with the default.
 
 =item * C<callback> (coderef, optional)
 
-Called in the parent process after each successful config reload.  Useful for
-logging or flushing caches.
+Called in the parent process after each config reload.  Useful for
+logging or flushing caches.  If it dies, the error is reported with C<carp>
+(C<Object::Configure: hot reload callback failed: ...>) rather than propagated,
+because it runs inside a signal handler.
 
 =back
 
@@ -1125,9 +1148,14 @@ sub disable_hot_reload {
 				waitpid($pid, 0);
 			}
 		}
-		%_config_watchers = ();
 	}
+
+	# Cleared even when the pid is missing, 0 or rejected above: leftover state
+	# would make enable_hot_reload() believe a watcher is running and never start one
+	%_config_watchers = ();
 	## MUTANT_SKIP_END
+
+	return;
 }
 
 =head2 reload_config()
@@ -1323,19 +1351,26 @@ sub register_object
 	if(!defined $_original_usr1_handler) {
 		$_original_usr1_handler = $SIG{USR1} || $SIG_DEFAULT;
 
-		return if $^O eq $OS_WINDOWS;
+		return if($^O eq $OS_WINDOWS);
 
 		$SIG{USR1} = sub {
 			reload_config();
-			$_config_watchers{callback}->() if $_config_watchers{callback};
+			# A dying callback must not escape the signal handler: it would
+			# surface at whatever statement the program happened to be running
+			if(my $cb = $_config_watchers{callback}) {
+				local $@;
+				eval { $cb->(); 1 }
+					or carp(__PACKAGE__, ': hot reload callback failed: ', $@);
+			}
 
 			if(ref($_original_usr1_handler) eq 'CODE') {
-				$_original_usr1_handler->();
+				# Pass the signal name on, as Perl does when it calls a handler
+				$_original_usr1_handler->(@_);
 			} elsif($_original_usr1_handler eq $SIG_DEFAULT
 			     || $_original_usr1_handler eq $SIG_IGNORE) {
 				# DEFAULT for USR1 is typically a no-op; IGNORE means discard
 			} else {
-				carp("Object::Configure: Cannot chain to non-code USR1 handler: $_original_usr1_handler");
+				carp(__PACKAGE__, ": Cannot chain to non-code USR1 handler: $_original_usr1_handler");
 			}
 		};
 	}
@@ -1559,7 +1594,7 @@ sub _find_class_config_file {
 	# Build a NUL-separated cache key. NUL cannot appear in Linux file paths (the
 	# pen-test suite confirms this: Perl's -r warns and returns undef for NUL paths).
 	my $cache_key = join("\0", $class, $base_config_file,
-		$config_dirs ? @$config_dirs : ());
+		(ref($config_dirs) eq 'ARRAY') ? @$config_dirs : ());
 	return $_find_cache{$cache_key} if exists $_find_cache{$cache_key};
 
 	my $class_file = lc($class);

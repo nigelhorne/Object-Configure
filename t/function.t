@@ -8,6 +8,11 @@ use File::Temp qw(tempdir);
 use File::Spec;
 use Log::Abstraction;
 use Scalar::Util qw(blessed isweak);
+use Test::Returns;
+use Readonly;
+use Errno qw(ENOENT);
+use POSIX ();
+use Time::HiRes ();
 
 # Load the module under test
 BEGIN { use_ok('Object::Configure') }
@@ -827,8 +832,9 @@ subtest 'enable_hot_reload() - returns early when watcher already active' => sub
 
 # =============================================================================
 # _find_class_config_file() — config_dirs element with trailing slash
-# Premise: the trailing-slash strip uses a COPY of $dir, not an alias.
-# Conclusion: the caller's config_dirs array element must be unchanged after the call.
+# Premise: File::Spec->catfile copes with a trailing slash itself, so the search
+# needs no string surgery on $dir. The caller's config_dirs element must be
+# unchanged after the call (map/grep alias $_, so a careless s/// would mutate it).
 # =============================================================================
 subtest '_find_class_config_file() - trailing slash in config_dirs is stripped without mutating caller' => sub {
 	my $temp_dir = tempdir(CLEANUP => 1);
@@ -1046,6 +1052,1032 @@ subtest 'reload_config() - counts only objects with a config file to re-read' =>
 
 	is(Object::Configure::reload_config(), 1, 'Only the object with a file is counted');
 	is($with->{k}, 'v', 'That object was updated');
+
+	done_testing();
+};
+
+# #############################################################################
+# HOSTILE-INPUT AND FAILURE-INJECTION SUITE
+#
+# Everything below tries to break, bypass or corrupt the module: malformed
+# arguments, poisoned global state, collaborators that fail mid-flight,
+# signal handlers that misbehave, and resource floods.  Exact error strings
+# are asserted so that a message regression is caught, not just "it died".
+# #############################################################################
+
+# Tunables and fixtures, named so the intent of each number is obvious
+Readonly my %CFG => (
+	sentinel       => 'caller-owned sentinel',	# value a helper must not overwrite
+	poll_step      => 0.1,	# seconds between checks while waiting for a signal
+	signal_wait    => 6,	# max seconds to wait: watcher interval plus generous slack
+	watch_interval => 1,	# shortest interval the watcher accepts
+	kill_timeout   => 5,	# mirrors $KILL_TIMEOUT in the module
+	flood_count    => 1000,	# objects pushed at the registry in the flood test
+	signal_name    => 'USR1',
+	sig_default    => 'DEFAULT',
+	sig_ignore     => 'IGNORE',
+	windows        => 'MSWin32',
+);
+
+# Every message the module can emit, spelled once.  Croak appends " at FILE
+# line N.", so the tests anchor on the start of the string.
+Readonly my %MSG => (
+	no_class       => 'Object::Configure: configure: what class do you want to configure?',
+	bad_class      => 'Object::Configure: configure: invalid class name (must be a valid Perl package name): ',
+	not_hash       => 'Object::Configure: configure: params must be a hash reference',
+	dirs_not_array => 'Object::Configure: configure: config_dirs must be an array reference',
+	traversal      => ': config_file contains path traversal sequences: ',
+	env_traversal  => 'Object::Configure: config_path contains path traversal sequences: ',
+	reg_usage      => 'Object::Configure::register_object: Usage ($class, $obj)',
+	reg_blessed    => 'Object::Configure::register_object: $obj must be a blessed reference',
+	cb_not_code    => 'Object::Configure::enable_hot_reload: callback must be a code reference',
+	cb_failed      => 'Object::Configure: hot reload callback failed: ',
+	reload_failed  => 'Failed to reload config for object: ',
+	reload_trav    => 'Object::Configure: _reload_object_config: refusing path with traversal sequences: ',
+	cant_load      => q{Warning: Can't load configuration from },
+	no_chain       => 'Object::Configure: Cannot chain to non-code USR1 handler: ',
+);
+
+# Regex for a croak: the whole message, then Carp's " at " location suffix
+sub croak_re { my $msg = shift; return qr/\A\Q$msg\E at /; }
+
+# Regex for a message whose tail varies (carp location, OS text, ...)
+sub prefix_re { my $msg = shift; return qr/\A\Q$msg\E/; }
+
+# Internal-state dumps are noise in a normal run; show them under prove -v
+sub verbose_diag { diag(@_) if $ENV{TEST_VERBOSE}; return; }
+
+# Poll $cond until true or $limit seconds pass; signals cut the sleep short,
+# so a delivered SIGUSR1 is noticed promptly
+sub wait_until {
+	my ($cond, $limit) = @_;
+	my $deadline = Time::HiRes::time() + $limit;
+	until($cond->()) {
+		return 0 if Time::HiRes::time() > $deadline;
+		Time::HiRes::sleep($CFG{poll_step});
+	}
+	return 1;
+}
+
+# A classic C3 diamond: D isa (B, C); B and C both isa A
+{
+	package Diamond::A;
+	package Diamond::B; our @ISA = ('Diamond::A');
+	package Diamond::C; our @ISA = ('Diamond::A');
+	package Diamond::D; use mro 'c3'; our @ISA = ('Diamond::B', 'Diamond::C');
+}
+
+# Constructible third-party stand-ins for instantiate()
+{
+	package Inst::Spy;
+	sub new { my ($class, $args) = @_; return bless { %{$args} }, $class; }
+
+	package Inst::Explodes;
+	sub new { die "constructor exploded\n" }
+}
+
+# Counts its own destruction, to prove the registry holds no strong refs
+{
+	package Flood::Obj;
+	our $destroyed = 0;
+	sub new { return bless {}, shift }
+	sub DESTROY { $destroyed++ }
+}
+
+# Records every _on_config_reload call, to prove the hook fires with new values
+{
+	package Reload::Hook;
+	our @seen;
+	sub _on_config_reload { my ($self, $params) = @_; push @seen, $params; return; }
+}
+
+# Writes its pid to a marker file if destroyed in any process other than the
+# one that made it: detects a forked child running the parent's destructors
+{
+	package Function::Test::Canary;
+	sub new { my ($class, $file) = @_; return bless { file => $file, pid => $$ }, $class; }
+	sub DESTROY {
+		my $self = shift;
+		return if $$ == $self->{pid};
+		open(my $fh, '>>', $self->{file}) or return;
+		print {$fh} "$$\n";
+		close($fh);
+		return;
+	}
+}
+
+# =============================================================================
+# configure() - argument guards
+# =============================================================================
+
+# Strategy: undef and '' are what ref($self) yields when a constructor is
+# called wrongly; both must stop at the first guard with the exact message.
+subtest 'configure() - NEG: missing class croaks with the exact message' => sub {
+	foreach my $bad (undef, '') {
+		throws_ok { Object::Configure::configure($bad, {}) }
+			croak_re($MSG{no_class}),
+			'class ' . (defined($bad) ? q{''} : 'undef');
+	}
+
+	done_testing();
+};
+
+# Strategy: every name here would be dangerous or meaningless as an env-var
+# prefix or cache key.  The guard must reject it before it reaches either,
+# so the memo cache must stay clean too.
+subtest 'configure() - NEG: hostile class names are rejected before any use' => sub {
+	my @hostile = (
+		'1Leading::Digit', 'Ok::9Component', "Trailing::Newline\n", 'Semi;colon',
+		'Shell`id`', 'Ends::', '::Starts', 'Triple:::Colon', 'Has-Hyphen',
+		"Nul\0Byte", 'Space Name', q{Apos'Trophe}, '$(reboot)', 'A::B::',
+	);
+
+	foreach my $bad (@hostile) {
+		(my $label = $bad) =~ s/([^ -~])/sprintf('\\x%02x', ord $1)/ge;
+		throws_ok { Object::Configure::configure($bad, {}) }
+			prefix_re($MSG{bad_class} . $bad), "rejected: $label";
+		ok(!exists $Object::Configure::_chain_cache{$bad}, "no cache entry for: $label");
+	}
+
+	done_testing();
+};
+
+# Strategy: configure($class, %args) is an easy slip; each non-hashref shape
+# must get the module's own message, not a Perl deref error.
+subtest 'configure() - NEG: non-hashref params croak with the exact message' => sub {
+	foreach my $bad ([], 'string', sub { 1 }, \'scalar', 42) {
+		throws_ok { Object::Configure::configure('Not::Hash', $bad) }
+			croak_re($MSG{not_hash}), 'params: ' . (ref($bad) || $bad);
+	}
+
+	done_testing();
+};
+
+# Strategy: config_dirs => '/etc/app' (no brackets) used to die deep in the
+# search with "Can't use string as an ARRAY ref".  It must be caught up
+# front, with or without a config_file.
+subtest 'configure() - NEG: non-arrayref config_dirs croaks with the exact message' => sub {
+	my $dir = tempdir(CLEANUP => 1);
+
+	foreach my $bad ($dir, { dir => $dir }, sub { $dir }) {
+		throws_ok {
+			Object::Configure::configure('Dirs::Bad', { config_file => 'x.yml', config_dirs => $bad })
+		} croak_re($MSG{dirs_not_array}), 'with config_file: ' . (ref($bad) || 'string');
+	}
+
+	throws_ok { Object::Configure::configure('Dirs::Bad', { config_dirs => $dir }) }
+		croak_re($MSG{dirs_not_array}), 'without config_file';
+
+	done_testing();
+};
+
+# Strategy: each ".." form must be refused, naming the class as written
+# (My::Trav, not My__Trav).  Look-alikes that are NOT traversal ('..hidden',
+# 'a..b', '...') must get past the guard and fail only because they do not
+# exist, so the guard is shown to be neither too weak nor too broad.
+subtest 'configure() - NEG: path traversal refused; look-alikes are not' => sub {
+	my $class = 'My::Trav';
+
+	foreach my $path ('../etc/passwd', 'a/../../b.yml', 'conf/..', '..', '/etc/app/../../shadow') {
+		throws_ok { Object::Configure::configure($class, { config_file => $path }) }
+			croak_re("${class}$MSG{traversal}$path"), "refused: $path";
+	}
+
+	local $! = ENOENT;
+	my $enoent = "$!";
+	foreach my $path ('/nonexistent/..hidden.yml', '/nonexistent/a..b/c.yml', '/nonexistent/.../x.yml') {
+		throws_ok { Object::Configure::configure($class, { config_file => $path }) }
+			croak_re("${class}: ${path}: $enoent"), "not traversal, just missing: $path";
+	}
+
+	done_testing();
+};
+
+# Strategy: the OS text comes from $!, so derive it the same way (locale-safe)
+# and insist on the whole message, including the class name with '::'.
+subtest 'configure() - NEG: unreadable config_file croaks with class, path and OS error' => sub {
+	local $! = ENOENT;
+	my $enoent = "$!";
+	my $path   = '/nonexistent/missing.yml';
+
+	throws_ok { Object::Configure::configure('Missing::File', { config_file => $path }) }
+		croak_re("Missing::File: ${path}: $enoent"), 'exact message';
+
+	done_testing();
+};
+
+# Strategy: config_path arrives from %ENV, i.e. from outside the program.  A
+# traversal value must be refused before the watcher is told to stat it.
+subtest 'configure() - NEG: config_path from the environment is traversal-checked' => sub {
+	my $evil = '../../etc/shadow';
+	local $ENV{Env__Trav__config_path} = $evil;
+	local %Object::Configure::_config_file_stats = ();
+
+	throws_ok { Object::Configure::configure('Env::Trav', {}) }
+		croak_re($MSG{env_traversal} . $evil), 'exact message';
+	ok(!%Object::Configure::_config_file_stats, 'nothing was queued for watching');
+
+	done_testing();
+};
+
+# Strategy: make Config::Abstraction fail mid-flight (constructor returns
+# false with $@ set).  configure() must warn with the file name and the
+# cause, then carry on with the caller's values rather than die.
+subtest 'configure() - NEG: Config::Abstraction failure mid-flight warns and continues' => sub {
+	my $dir = tempdir(CLEANUP => 1);
+	my $cfg = create_test_config($dir, 'ca-fail.yml', "---\nCa__Fail:\n  k: from_file\n");
+
+	my $guard = mock_scoped('Config::Abstraction', 'new', sub { $@ = "parse exploded\n"; return; });
+
+	my @warnings;
+	local $SIG{__WARN__} = sub { push @warnings, @_ };
+	my $result = Object::Configure::configure('Ca::Fail', { config_file => $cfg, k => 'caller' });
+
+	is(scalar(@warnings), 1, 'exactly one warning');
+	like($warnings[0], prefix_re("$MSG{cant_load}${cfg}: parse exploded"), 'warning names file and cause');
+	is($result->{k}, 'caller', 'caller value kept when the file cannot be loaded');
+	verbose_diag("warning: $warnings[0]");
+
+	done_testing();
+};
+
+# Strategy: a real syntax error, no mocks.  Whatever Config::Abstraction does
+# with it, configure() must neither die nor lose the caller's values.
+subtest 'configure() - NEG: malformed YAML does not kill the constructor' => sub {
+	my $dir = tempdir(CLEANUP => 1);
+	my $cfg = create_test_config($dir, 'bad-yaml.yml', "---\nBad__Yaml:\n  k: [unclosed\n  : :\n");
+
+	my $result;
+	lives_ok { $result = Object::Configure::configure('Bad::Yaml', { config_file => $cfg, keep => 1 }) }
+		'configure() lives';
+	is($result->{keep}, 1, 'caller value survives');
+
+	done_testing();
+};
+
+# Strategy: the logger is built after all merging; if Log::Abstraction dies
+# there the original exception must reach the caller unaltered.
+subtest 'configure() - NEG: logger construction failure propagates unchanged' => sub {
+	my $guard = mock_scoped('Log::Abstraction', 'new', sub { die "logger backend down\n" });
+
+	throws_ok { Object::Configure::configure('Logger::Down', {}) }
+		qr/\Alogger backend down\n\z/, 'exception passes through verbatim';
+
+	done_testing();
+};
+
+# Strategy: _config_file feeds instantiate()'s decision to register for hot
+# reload, so it must name a file that was really read - the full path for a
+# config_dirs hit - and be absent when nothing was found.
+subtest 'configure() - _config_file names the file actually read, absent if none' => sub {
+	my $dir  = tempdir(CLEANUP => 1);
+	my $path = create_test_config($dir, 'cf-found.yml', "---\nCf__Found:\n  k: v\n");
+
+	my $hit = Object::Configure::configure('Cf::Found', {
+		config_file => 'cf-found.yml', config_dirs => [$dir],
+	});
+	is($hit->{_config_file}, $path, 'full path of the config_dirs hit');
+
+	my $miss = Object::Configure::configure('Cf::Miss', {
+		config_file => 'cf-miss.yml', config_dirs => [$dir],
+	});
+	ok(!exists $miss->{_config_file},  'no _config_file when nothing loaded');
+	ok(!exists $miss->{_config_files}, 'no _config_files when nothing loaded');
+	returns_ok($miss, { type => 'hashref' }, 'still a hashref');
+
+	done_testing();
+};
+
+# =============================================================================
+# instantiate()
+# =============================================================================
+
+# Strategy: a missing class is caught by Params::Get's usage check; a bad one
+# by configure()'s guard.  Either way nothing may be registered.
+subtest 'instantiate() - NEG: missing or invalid class croaks, nothing registered' => sub {
+	local %Object::Configure::_object_registry = ();
+
+	throws_ok { Object::Configure::instantiate() }
+		qr/\AUsage: .*instantiate\(class => /, 'no arguments';
+	throws_ok { Object::Configure::instantiate(class => 'bad;class') }
+		prefix_re($MSG{bad_class} . 'bad;class'), 'invalid class name';
+	ok(!%Object::Configure::_object_registry, 'registry untouched');
+
+	done_testing();
+};
+
+# Strategy: the third-party constructor is the one step instantiate() cannot
+# control.  A missing new() or a dying new() must surface as-is, and must not
+# leave a half-made object registered for reload.
+subtest 'instantiate() - NEG: constructor missing or dying mid-flight' => sub {
+	my $dir = tempdir(CLEANUP => 1);
+	my $cfg = create_test_config($dir, 'inst-explodes.yml', "---\nInst__Explodes:\n  k: v\n");
+	local %Object::Configure::_object_registry = ();
+
+	throws_ok { Object::Configure::instantiate(class => 'Inst::NoNew') }
+		qr/\ACan't locate object method "new" via package "Inst::NoNew"/, 'class without new()';
+	throws_ok { Object::Configure::instantiate(class => 'Inst::Explodes', config_file => $cfg) }
+		qr/\Aconstructor exploded\n\z/, 'dying new() propagates verbatim';
+	ok(!exists $Object::Configure::_object_registry{'Inst::Explodes'}, 'nothing registered');
+
+	done_testing();
+};
+
+# Strategy: spy on register_object to prove instantiate() registers exactly
+# once, with the right arguments, when a file was loaded - and not at all
+# when the named file does not exist.
+subtest 'instantiate() - registers only when a config file was really loaded' => sub {
+	my $dir   = tempdir(CLEANUP => 1);
+	my $empty = tempdir(CLEANUP => 1);	# the miss must search where the class file is not
+	create_test_config($dir, 'inst-spy.yml', "---\nInst__Spy:\n  speed: 88\n");
+	local %Object::Configure::_object_registry = ();
+	local $Object::Configure::_original_usr1_handler = $CFG{sig_default};	# keep $SIG{USR1} alone
+
+	my $spy = spy('Object::Configure', 'register_object');
+	my $obj = Object::Configure::instantiate(
+		class => 'Inst::Spy', config_file => 'inst-spy.yml', config_dirs => [$dir],
+	);
+	my $miss = Object::Configure::instantiate(
+		class => 'Inst::Spy', config_file => 'no-such.yml', config_dirs => [$empty],
+	);
+	my @calls = $spy->();
+	restore_all();
+
+	isa_ok($obj, 'Inst::Spy');
+	is($obj->{speed}, 88, 'config value reached the constructor');
+	is($obj->{class}, 'Inst::Spy', 'class key kept as documented');
+	is(scalar(@calls), 1, 'register_object called once (the miss did not register)');
+	is($calls[0][1], 'Inst::Spy', 'registered under its class');
+	is($calls[0][2], $obj, 'registered the returned object');
+	returns_ok($obj, { type => 'object' }, 'returns an object');
+
+	done_testing();
+};
+
+# =============================================================================
+# register_object()
+# =============================================================================
+
+# Strategy: every missing-argument shape gets the usage message.
+subtest 'register_object() - NEG: missing arguments croak with the exact message' => sub {
+	local %Object::Configure::_object_registry = ();
+	my $obj = bless {}, 'Reg::Usage';
+
+	throws_ok { Object::Configure::register_object() } croak_re($MSG{reg_usage}), 'no args';
+	throws_ok { Object::Configure::register_object(undef, $obj) } croak_re($MSG{reg_usage}), 'undef class';
+	throws_ok { Object::Configure::register_object('Reg::Usage', undef) } croak_re($MSG{reg_usage}), 'undef obj';
+	ok(!%Object::Configure::_object_registry, 'registry untouched');
+
+	done_testing();
+};
+
+# Strategy: unblessed values would sit in the registry forever and be walked
+# on every signal (registry flooding).  Each shape must be refused.
+subtest 'register_object() - NEG: unblessed values are refused (registry poisoning)' => sub {
+	local %Object::Configure::_object_registry = ();
+
+	foreach my $bad ({}, [], sub { 1 }, \'scalar', 'Just::A::String', 42) {
+		throws_ok { Object::Configure::register_object('Reg::Poison', $bad) }
+			croak_re($MSG{reg_blessed}), 'refused: ' . (ref($bad) || $bad);
+	}
+	ok(!%Object::Configure::_object_registry, 'registry untouched');
+
+	done_testing();
+};
+
+# Strategy: register a flood of short-lived objects.  If the registry held
+# strong references they would never be destroyed (a leak); with weak refs
+# they all die at once and the next reload prunes the class entirely.
+subtest 'register_object() - NEG: object flood does not leak; reload prunes it all' => sub {
+	local %Object::Configure::_object_registry = ();
+	local $Object::Configure::_original_usr1_handler = $CFG{sig_default};
+	local $Flood::Obj::destroyed = 0;
+
+	Object::Configure::register_object('Flood::Obj', Flood::Obj->new) for 1 .. $CFG{flood_count};
+
+	is($Flood::Obj::destroyed, $CFG{flood_count}, 'every object was freed despite registration');
+	is(Object::Configure::reload_config(), 0, 'nothing left to reload');
+	ok(!exists $Object::Configure::_object_registry{'Flood::Obj'}, 'class entry pruned');
+
+	done_testing();
+};
+
+# Strategy: drive the installed SIGUSR1 handler directly (no real signal) and
+# attack it: a dying callback, a non-code previous handler, and the benign
+# DEFAULT/IGNORE values.  The handler must never throw, must pass the signal
+# name on to the previous handler, and must install itself only once.
+subtest 'register_object() - NEG: SIGUSR1 handler survives hostile callbacks and handlers' => sub {
+	plan skip_all => 'SIGUSR1 not available on Windows' if $^O eq $CFG{windows};
+
+	local %Object::Configure::_object_registry = ();
+	local %Object::Configure::_config_watchers = ();
+	local $Object::Configure::_original_usr1_handler;
+	my @received;
+	local $SIG{USR1} = sub { @received = @_ };
+	my $previous = $SIG{USR1};
+
+	Object::Configure::register_object('Sig::Chain', my $one = bless {}, 'Sig::Chain');
+	my $installed = $SIG{USR1};
+	isnt($installed, $previous, 'handler installed');
+	is($Object::Configure::_original_usr1_handler, $previous, 'previous handler saved');
+
+	Object::Configure::register_object('Sig::Chain', my $two = bless {}, 'Sig::Chain');
+	is($SIG{USR1}, $installed, 'second registration does not reinstall');
+
+	$installed->($CFG{signal_name});
+	is_deeply(\@received, [ $CFG{signal_name} ], 'previous handler received the signal name');
+
+	my @warnings;
+	local $SIG{__WARN__} = sub { push @warnings, @_ };
+
+	# A callback that dies must be reported, not thrown into random code
+	$Object::Configure::_config_watchers{callback} = sub { die "callback exploded\n" };
+	@received = ();
+	lives_ok { $installed->($CFG{signal_name}) } 'dying callback does not escape';
+	like($warnings[0] // '', prefix_re("$MSG{cb_failed}callback exploded"), 'failure reported');
+	is_deeply(\@received, [ $CFG{signal_name} ], 'previous handler still chained after the failure');
+	%Object::Configure::_config_watchers = ();
+
+	# A sub *name* cannot be chained safely; warn rather than guess
+	$Object::Configure::_original_usr1_handler = 'main::no_such_handler';
+	@warnings = ();
+	lives_ok { $installed->($CFG{signal_name}) } 'non-code previous handler does not throw';
+	like($warnings[0] // '', prefix_re("$MSG{no_chain}main::no_such_handler"), 'and is reported');
+
+	foreach my $benign ($CFG{sig_default}, $CFG{sig_ignore}) {
+		$Object::Configure::_original_usr1_handler = $benign;
+		@warnings = ();
+		$installed->($CFG{signal_name});
+		is(scalar(@warnings), 0, "previous handler $benign: silent");
+	}
+	verbose_diag(explain(Object::Configure::get_signal_handler_info()));
+
+	done_testing();
+};
+
+# Strategy: pretend to be Windows.  No watcher may be forked and $SIG{USR1}
+# must not be touched, yet the bookkeeping must still let restore run safely.
+subtest 'Windows simulation - no fork, no handler, safe restore' => sub {
+	local $^O = $CFG{windows};
+	local %Object::Configure::_config_watchers = ();
+	local %Object::Configure::_object_registry = ();
+	local $Object::Configure::_original_usr1_handler;
+	my $before = $SIG{USR1};
+
+	my @ret = Object::Configure::enable_hot_reload(interval => $CFG{watch_interval});
+	is(scalar(@ret), 0, 'enable_hot_reload() returns empty');
+	ok(!%Object::Configure::_config_watchers, 'no watcher recorded');
+
+	Object::Configure::register_object('Win::Sim', my $obj = bless {}, 'Win::Sim');
+	is($SIG{USR1}, $before, 'register_object() left $SIG{USR1} alone');
+	ok(defined $Object::Configure::_original_usr1_handler, 'previous handler still recorded');
+
+	Object::Configure::restore_signal_handlers();
+	is($SIG{USR1}, $before, 'restore left $SIG{USR1} alone');
+	ok(!defined $Object::Configure::_original_usr1_handler, 'record cleared');
+
+	# Defensive: if the guard ever regresses, do not leave a real watcher behind
+	Object::Configure::disable_hot_reload() if %Object::Configure::_config_watchers;
+
+	done_testing();
+};
+
+# =============================================================================
+# restore_signal_handlers() / get_signal_handler_info()
+# =============================================================================
+
+# Strategy: restore is called from END, possibly more than once; it must be
+# idempotent and return nothing.
+subtest 'restore_signal_handlers() - idempotent and returns nothing' => sub {
+	local $Object::Configure::_original_usr1_handler = $CFG{sig_default};
+	local $SIG{USR1} = $CFG{sig_ignore};
+
+	my @first  = Object::Configure::restore_signal_handlers();
+	my @second = Object::Configure::restore_signal_handlers();
+
+	is(scalar(@first) + scalar(@second), 0, 'returns nothing, twice');
+	ok(!defined $Object::Configure::_original_usr1_handler, 'record cleared');
+	SKIP: {
+		skip 'SIGUSR1 not available on Windows', 1 if $^O eq $CFG{windows};
+		is($SIG{USR1}, $CFG{sig_default}, 'saved handler put back exactly once');
+	}
+
+	done_testing();
+};
+
+# Strategy: the info hash is a debugging snapshot.  Scribbling on it must not
+# be a back door into the module's real state.
+subtest 'get_signal_handler_info() - NEG: snapshot cannot modify module state' => sub {
+	local %Object::Configure::_config_watchers = (pid => 4242);
+
+	my $info = Object::Configure::get_signal_handler_info();
+	returns_ok($info, { type => 'hashref' }, 'returns a hashref');
+	is($info->{watcher_pid}, 4242, 'reports the recorded pid');
+
+	$info->{watcher_pid} = 1;
+	delete $info->{original_usr1};
+	is($Object::Configure::_config_watchers{pid}, 4242, 'module state unchanged');
+
+	# Never let the fake pid reach disable_hot_reload()
+	%Object::Configure::_config_watchers = ();
+
+	done_testing();
+};
+
+# =============================================================================
+# enable_hot_reload() / disable_hot_reload()
+# =============================================================================
+
+# Strategy: a non-code callback would only blow up later inside the signal
+# handler.  Each shape must be refused before any process is forked.
+subtest 'enable_hot_reload() - NEG: every non-code callback refused before forking' => sub {
+	local %Object::Configure::_config_watchers = ();
+
+	foreach my $bad ({}, [], 'main::cb', \'scalar', 1, bless({}, 'Not::Code')) {
+		throws_ok { Object::Configure::enable_hot_reload(callback => $bad) }
+			croak_re($MSG{cb_not_code}), 'refused: ' . (ref($bad) || $bad);
+	}
+	ok(!%Object::Configure::_config_watchers, 'no watcher was started');
+
+	done_testing();
+};
+
+# Strategy: poison the watcher record with pids that must never be signalled
+# (ourselves, 0 = whole process group, garbage) or with no pid at all.  The
+# call must survive, signal nothing, and still clear the record - otherwise
+# enable_hot_reload() would think a watcher runs and never start one.
+subtest 'disable_hot_reload() - NEG: poisoned pid is never signalled; state always cleared' => sub {
+	foreach my $pid ($$, 0, '', 'abc', undef) {
+		my $label = defined($pid) ? "'$pid'" : 'undef';
+		local %Object::Configure::_config_watchers = (pid => $pid, callback => sub { 1 });
+
+		my @ret;
+		lives_ok { @ret = Object::Configure::disable_hot_reload() } "survives pid $label";
+		ok(!%Object::Configure::_config_watchers, "state cleared for pid $label");
+		is(scalar(@ret), 0, "returns nothing for pid $label");
+	}
+
+	done_testing();
+};
+
+# Strategy: a watcher that ignores SIGTERM must be escalated to SIGKILL after
+# the grace period and reaped, so no zombie or orphan survives.  This test
+# deliberately takes about five seconds.
+subtest 'disable_hot_reload() - NEG: watcher ignoring SIGTERM is SIGKILLed and reaped' => sub {
+	plan skip_all => 'Signals not available on Windows' if $^O eq $CFG{windows};
+
+	pipe(my $reader, my $writer) or die "pipe: $!";
+	my $pid = fork();
+	die "fork: $!" unless defined $pid;
+	if($pid == 0) {
+		close($reader);
+		$SIG{TERM} = $CFG{sig_ignore};
+		syswrite($writer, 'R');	# tell the parent SIGTERM is now ignored
+		sleep 1 while 1;
+		POSIX::_exit(0);
+	}
+	close($writer);
+	sysread($reader, my $ready, 1);	# wait until the child is stubborn
+
+	local %Object::Configure::_config_watchers = (pid => $pid);
+	my $started = Time::HiRes::time();
+	Object::Configure::disable_hot_reload();
+	my $elapsed = Time::HiRes::time() - $started;
+	verbose_diag(sprintf('escalation took %.2fs', $elapsed));
+
+	ok(!kill(0, $pid), 'stubborn child is gone and reaped');
+	cmp_ok($elapsed, '>=', $CFG{kill_timeout} - 1, 'SIGTERM grace period was honoured first');
+	ok(!%Object::Configure::_config_watchers, 'state cleared');
+
+	done_testing();
+};
+
+# Strategy: the whole loop for real - configure, register, fork a watcher,
+# edit the file, and wait for the signal to update the live object and run
+# the callback.  disable_hot_reload() runs even if an assertion dies, so no
+# watcher process can outlive the test.
+subtest 'enable_hot_reload() - end to end: edit, signal, object updated, watcher reaped' => sub {
+	plan skip_all => 'SIGUSR1 not available on Windows' if $^O eq $CFG{windows};
+
+	my $dir = tempdir(CLEANUP => 1);
+	my $cfg = create_test_config($dir, 'e2e-hot.yml', "---\nE2e__Hot:\n  level: one\n");
+
+	local %Object::Configure::_object_registry   = ();
+	local %Object::Configure::_config_watchers   = ();
+	local %Object::Configure::_config_file_stats = ();
+	local $Object::Configure::_original_usr1_handler;
+	local $SIG{USR1} = $CFG{sig_default};
+
+	my $obj = bless Object::Configure::configure('E2e::Hot', { config_file => $cfg }), 'E2e::Hot';
+	is($obj->{level}, 'one', 'initial value loaded');
+	Object::Configure::register_object('E2e::Hot', $obj);
+
+	my $called = 0;
+	my $pid = Object::Configure::enable_hot_reload(
+		interval => $CFG{watch_interval},
+		callback => sub { $called++ },
+	);
+
+	my $ok = eval {
+		ok(defined($pid) && $pid > 1, 'watcher pid returned');
+		is(Object::Configure::get_signal_handler_info()->{watcher_pid}, $pid, 'pid recorded');
+		ok(!defined(scalar Object::Configure::enable_hot_reload()), 'second call does not fork again');
+
+		# Different length, so the change is seen even within the same second
+		create_test_config($dir, 'e2e-hot.yml', "---\nE2e__Hot:\n  level: two-longer\n");
+		ok(wait_until(sub { $called }, $CFG{signal_wait}), 'callback ran after the edit');
+		is($obj->{level}, 'two-longer', 'live object updated in place');
+		1;
+	};
+	my $err = $@;
+	Object::Configure::disable_hot_reload();
+	fail("unexpected exception: $err") unless $ok;
+
+	ok(!kill(0, $pid), 'watcher reaped');
+	ok(!%Object::Configure::_config_watchers, 'state cleared');
+
+	done_testing();
+};
+
+# =============================================================================
+# _run_config_watcher() - run in a real child process
+# =============================================================================
+
+# Strategy: run the watcher in a fork against one file and attack it with
+# the three changes that used to be missed or mishandled: an edit, a delete,
+# and a re-create after the delete.  Each must produce a signal.  Then
+# SIGTERM it: it must exit 0 through POSIX::_exit, so the parent's
+# destructors (the canary) never run in the child.
+subtest '_run_config_watcher() - signals on edit, delete and re-create; exits via _exit' => sub {
+	plan skip_all => 'SIGUSR1 not available on Windows' if $^O eq $CFG{windows};
+
+	my $dir    = tempdir(CLEANUP => 1);
+	my $path   = create_test_config($dir, 'watched.yml', "a: 1\n");
+	my $marker = File::Spec->catfile($dir, 'destroy-marker');
+	my $canary = Function::Test::Canary->new($marker);
+
+	my $signals = 0;
+	local $SIG{USR1} = sub { $signals++ };
+	local %Object::Configure::_config_file_stats = ($path => File::stat::stat($path));
+
+	my $pid = fork();
+	die "fork: $!" unless defined $pid;
+	if($pid == 0) {
+		eval { Object::Configure::_run_config_watcher($CFG{watch_interval}) };
+		POSIX::_exit(1);	# reached only if the watcher returned or died
+	}
+
+	create_test_config($dir, 'watched.yml', "a: 1\nb: 2\n");
+	ok(wait_until(sub { $signals >= 1 }, $CFG{signal_wait}), 'signal after edit');
+
+	unlink($path) or die "unlink $path: $!";
+	ok(wait_until(sub { $signals >= 2 }, $CFG{signal_wait}), 'signal after delete');
+
+	create_test_config($dir, 'watched.yml', "a: 3\n");
+	ok(wait_until(sub { $signals >= 3 }, $CFG{signal_wait}), 'signal after re-create (still watched)');
+
+	kill('TERM', $pid);
+	waitpid($pid, 0);
+	is($? >> 8, 0, 'watcher exited with status 0 on SIGTERM');
+	ok(!-e $marker, 'parent destructors did not run in the child');
+	verbose_diag("signals received: $signals");
+
+	done_testing();
+};
+
+# =============================================================================
+# reload_config() / _reload_object_config() / _reconfigure_logger()
+# =============================================================================
+
+# Strategy: inject a failure for one object mid-loop.  The failure must be
+# reported with the exact prefix, the next object must still be reloaded,
+# only real successes counted, and the caller's $@ left alone.
+subtest 'reload_config() - NEG: one object failing mid-flight does not stop the rest' => sub {
+	local %Object::Configure::_object_registry = ();
+	local $Object::Configure::_original_usr1_handler = $CFG{sig_default};
+
+	my $bad  = bless { id => 'bad' },  'Mid::Flight';
+	my $good = bless { id => 'good' }, 'Mid::Flight';
+	Object::Configure::register_object('Mid::Flight', $_) for ($bad, $good);
+
+	my $guard = mock_scoped('Object::Configure', '_reload_object_config', sub {
+		my $obj = shift;
+		die "injected failure\n" if $obj->{id} eq 'bad';
+		$obj->{reloaded} = 1;
+		return 1;
+	});
+
+	my @warnings;
+	local $SIG{__WARN__} = sub { push @warnings, @_ };
+	local $@ = $CFG{sentinel};
+	my $count = Object::Configure::reload_config();
+
+	is($count, 1, 'only the successful object counted');
+	ok($good->{reloaded}, 'the object after the failure was still reloaded');
+	is(scalar(@warnings), 1, 'one warning');
+	like($warnings[0], prefix_re("$MSG{reload_failed}injected failure"), 'exact warning prefix');
+	is($@, $CFG{sentinel}, q{caller's $@ preserved});
+	returns_ok($count, { type => 'integer', min => 0 }, 'integer >= 0');
+
+	done_testing();
+};
+
+# Strategy: anything that is not a blessed object must be turned away quietly.
+subtest '_reload_object_config() - NEG: unblessed input returns false' => sub {
+	foreach my $bad (undef, {}, [], 'Some::Class', sub { 1 }) {
+		ok(!Object::Configure::_reload_object_config($bad), 'refused: ' . (ref($bad) || $bad // 'undef'));
+	}
+
+	done_testing();
+};
+
+# Strategy: a tampered object can point any of its three file keys at a
+# traversal path.  Each must be refused with the exact warning, return
+# false, and leave the object untouched.
+subtest '_reload_object_config() - NEG: traversal in any file key is refused' => sub {
+	my @cases = (
+		[ _config_files => [ '../../etc/passwd' ] ],
+		[ _config_file  => 'a/../../shadow' ],
+		[ config_file   => '../x.yml' ],
+	);
+
+	foreach my $case (@cases) {
+		my ($key, $value) = @{$case};
+		my $path = ref($value) ? $value->[-1] : $value;
+		my $obj  = bless { $key => $value, keep => 'me' }, 'Reload::Trav';
+
+		my @warnings;
+		local $SIG{__WARN__} = sub { push @warnings, @_ };
+		ok(!Object::Configure::_reload_object_config($obj), "$key: returns false");
+		is(scalar(@warnings), 1, "$key: one warning");
+		like($warnings[0] // '', prefix_re($MSG{reload_trav} . $path), "$key: exact warning");
+		is($obj->{keep}, 'me', "$key: object untouched");
+	}
+
+	done_testing();
+};
+
+# Strategy: a file that has vanished, or a parser that fails mid-flight,
+# must leave the live object exactly as it was and report "not reloaded".
+subtest '_reload_object_config() - NEG: vanished file or parser failure leaves object intact' => sub {
+	my $dir = tempdir(CLEANUP => 1);
+
+	my $gone = bless { _config_file => File::Spec->catfile($dir, 'gone.yml'), k => 'old' }, 'Reload::Gone';
+	ok(!Object::Configure::_reload_object_config($gone), 'vanished file: false');
+	is($gone->{k}, 'old', 'vanished file: untouched');
+
+	my $cfg = create_test_config($dir, 'reload-ca.yml', "---\nReload__Ca:\n  k: new\n");
+	my $obj = bless { _config_file => $cfg, k => 'old' }, 'Reload::Ca';
+	my $guard = mock_scoped('Config::Abstraction', 'new', sub { return });
+	is(Object::Configure::_reload_object_config($obj), 0, 'parser failure: 0');
+	is($obj->{k}, 'old', 'parser failure: untouched');
+
+	done_testing();
+};
+
+# Strategy: the happy path, checking every promise at once: public keys
+# updated, private keys from the file ignored, a hashref logger rebuilt,
+# the hook called with the new values, and an empty _config_files list
+# falling back to _config_file.
+subtest '_reload_object_config() - applies public keys, skips private ones, runs the hook' => sub {
+	my $dir = tempdir(CLEANUP => 1);
+	my $cfg = create_test_config($dir, 'reload-hook.yml',
+		"---\nReload__Hook:\n  level: new\n  _secret: injected\n  logger:\n    level: debug\n");
+
+	local @Reload::Hook::seen = ();
+	my $obj = bless {
+		_config_files => [], _config_file => $cfg,
+		level => 'old', _secret => 'kept', logger => 'NULL',
+	}, 'Reload::Hook';
+
+	is(Object::Configure::_reload_object_config($obj), 1, 'returns 1');
+	is($obj->{level}, 'new', 'public key updated');
+	is($obj->{_secret}, 'kept', 'private key not overwritten from the file');
+	isa_ok($obj->{logger}, 'Log::Abstraction', 'hashref logger rebuilt');
+	is(scalar(@Reload::Hook::seen), 1, 'hook called once');
+	is($Reload::Hook::seen[0]{level}, 'new', 'hook saw the new values');
+
+	done_testing();
+};
+
+# Strategy: replace _build_logger to capture exactly what _reconfigure_logger
+# passes: the spec plus both logger options taken from the object.
+subtest '_reconfigure_logger() - forwards spec, carp_on_warn and croak_on_error' => sub {
+	my @args;
+	my $guard = mock_scoped('Object::Configure', '_build_logger', sub { @args = @_; return 'built' });
+
+	my $obj  = bless { carp_on_warn => 1, croak_on_error => 0 }, 'Reconf::Args';
+	my $spec = { level => 'debug' };
+	my @ret  = Object::Configure::_reconfigure_logger($obj, 'logger', $spec);
+
+	is_deeply(\@args, [ $spec, 1, 0 ], 'arguments forwarded');
+	is($obj->{logger}, 'built', 'result stored under the given key');
+	is(scalar(@ret), 0, 'returns nothing');
+
+	done_testing();
+};
+
+# =============================================================================
+# _build_logger()
+# =============================================================================
+
+# Strategy: croak_on_error is passed only when defined, so Log::Abstraction's
+# own default stays in force otherwise; and keys in a hashref spec beat the
+# defaults supplied by the caller.
+subtest '_build_logger() - croak_on_error only when defined; spec keys win' => sub {
+	my $strict = Object::Configure::_build_logger(undef, 0, 1);
+	is($strict->{croak_on_error}, 1, 'defined croak_on_error forwarded');
+
+	my $lax = Object::Configure::_build_logger(undef, 0, undef);
+	ok(!$lax->{croak_on_error}, 'undef croak_on_error not forced on');
+
+	my $spec_wins = Object::Configure::_build_logger({ carp_on_warn => 1 }, 0);
+	is($spec_wins->{carp_on_warn}, 1, 'hashref spec overrides the default');
+
+	returns_ok($strict, { type => 'object' }, 'returns an object');
+
+	done_testing();
+};
+
+# =============================================================================
+# _get_inheritance_chain()
+# =============================================================================
+
+# Strategy: C3 diamonds are where a hand-rolled DFS goes wrong.  Also check
+# that trashing the returned list cannot reach the memo cache.
+subtest '_get_inheritance_chain() - C3 diamond order; cache cannot be corrupted' => sub {
+	my @expected = qw(UNIVERSAL Diamond::A Diamond::C Diamond::B Diamond::D);
+	delete $Object::Configure::_chain_cache{'Diamond::D'};
+
+	my @chain = Object::Configure::_get_inheritance_chain('Diamond::D');
+	is_deeply(\@chain, \@expected, 'base-first C3 order with UNIVERSAL first');
+
+	$_ = 'Hijacked' for @chain;
+	push @chain, 'Evil::Class';
+	is_deeply([ Object::Configure::_get_inheritance_chain('Diamond::D') ], \@expected,
+		'caller edits do not leak into the cache');
+
+	done_testing();
+};
+
+# =============================================================================
+# _find_class_config_file() / _config_candidates() / _file_changed()
+# =============================================================================
+
+# Strategy: a directory named like a config file must not be "found", and a
+# non-arrayref config_dirs must be ignored rather than dereferenced.
+subtest '_find_class_config_file() - NEG: directories skipped; bad config_dirs ignored' => sub {
+	my $dir = tempdir(CLEANUP => 1);
+	mkdir(File::Spec->catfile($dir, 'dir-trap.yml')) or die "mkdir: $!";
+	my $json = create_test_config($dir, 'dir-trap.json', "{}\n");
+	my $base = File::Spec->catfile($dir, 'base.yml');
+
+	my $found = Object::Configure::_find_class_config_file('Dir::Trap', $base);
+	is($found, $json, 'directory skipped, next extension used');
+	returns_ok($found, { type => 'string' }, 'returns a path string');
+
+	my $result;
+	lives_ok { $result = Object::Configure::_find_class_config_file('Str::Dirs', $base, $dir) }
+		'string config_dirs does not die';
+	ok(!defined($result), 'and finds nothing');
+
+	done_testing();
+};
+
+# Strategy: an unreadable file must be skipped in favour of a readable one.
+# Skipped where chmod cannot make a file unreadable (root, some ACLs).
+subtest '_find_class_config_file() - NEG: unreadable file is skipped' => sub {
+	my $dir  = tempdir(CLEANUP => 1);
+	my $yml  = create_test_config($dir, 'no-read.yml', "a: 1\n");
+	my $json = create_test_config($dir, 'no-read.json', "{}\n");
+	chmod(0, $yml);
+	if(-r $yml) {
+		chmod(0644, $yml);
+		plan skip_all => 'chmod 0 does not make files unreadable here';
+	}
+
+	is(Object::Configure::_find_class_config_file('No::Read', File::Spec->catfile($dir, 'base.yml')),
+		$json, 'unreadable .yml skipped, .json used');
+	chmod(0644, $yml);
+
+	done_testing();
+};
+
+# Strategy: whatever the primary extension, no candidate may be probed twice
+# and the primary extension must always come first.
+subtest '_config_candidates() - every extension: primary first, no duplicates' => sub {
+	foreach my $ext ('', '.yml', '.conf', '.yaml', '.json', '.ini') {
+		my @names = Object::Configure::_config_candidates('', 'cls', $ext);
+		my %seen;
+		ok(!grep({ $seen{$_}++ } @names), "ext '$ext': no duplicates");
+		is($names[0], "cls$ext", "ext '$ext': primary extension first");
+	}
+
+	done_testing();
+};
+
+# Strategy: replace the file atomically by rename with identical size and
+# mtime - only the inode differs.  That must still count as a change.
+subtest '_file_changed() - NEG: atomic replace with same size and mtime is detected' => sub {
+	my $dir    = tempdir(CLEANUP => 1);
+	my $path   = create_test_config($dir, 'inode.yml', "same\n");
+	my $before = File::stat::stat($path);
+
+	my $tmp = create_test_config($dir, 'inode.tmp', "same\n");
+	utime($before->atime, $before->mtime, $tmp) or die "utime: $!";
+	rename($tmp, $path) or die "rename: $!";
+	my $after = File::stat::stat($path);
+
+	SKIP: {
+		skip 'filesystem reports no inode numbers', 3 unless $before->ino;
+		is($after->size,  $before->size,  'size identical');
+		is($after->mtime, $before->mtime, 'mtime identical');
+		is(Object::Configure::_file_changed($before, $after), 1, 'inode change alone is detected');
+	}
+	returns_ok(Object::Configure::_file_changed(undef, undef), { type => 'integer' }, 'returns 0/1');
+
+	done_testing();
+};
+
+# =============================================================================
+# _deep_merge()
+# =============================================================================
+
+# Strategy: type flips in both directions, undef overlays, and a check that
+# neither input is altered (the merge is used on caller-owned data).
+subtest '_deep_merge() - NEG: type flips and undef; inputs never modified' => sub {
+	my $make_base    = sub { { nest => { x => 1 }, s => 'scalar', h => { y => 2 }, keep => 'k' } };
+	my $make_overlay = sub { { nest => { z => 3 }, s => { now => 'hash' }, h => 'now scalar', u => undef } };
+	my ($base, $overlay) = ($make_base->(), $make_overlay->());
+
+	my $result = Object::Configure::_deep_merge($base, $overlay);
+
+	is_deeply($result, {
+		nest => { x => 1, z => 3 }, s => { now => 'hash' }, h => 'now scalar', u => undef, keep => 'k',
+	}, 'merged as documented');
+	is_deeply($base,    $make_base->(),    'base untouched');
+	is_deeply($overlay, $make_overlay->(), 'overlay untouched');
+	returns_ok($result, { type => 'hashref' }, 'returns a hashref');
+
+	done_testing();
+};
+
+# =============================================================================
+# Global-variable hygiene and garbage collection
+# =============================================================================
+
+# Strategy: helpers use map/grep/first/any, all of which alias $_, and the
+# public routines run evals.  A caller's $_ and $@ must come back untouched.
+subtest 'Helpers and public routines leave $_ and $@ untouched' => sub {
+	my $dir = tempdir(CLEANUP => 1);
+	my $cfg = create_test_config($dir, 'local-topic.yml', "---\nLocal__Topic:\n  k: v\n");
+	my $st  = File::stat::stat($cfg);
+	local %Object::Configure::_object_registry = ();
+
+	my %calls = (
+		configure               => sub { Object::Configure::configure('Local::Topic', { config_file => $cfg }) },
+		reload_config           => sub { Object::Configure::reload_config() },
+		_get_inheritance_chain  => sub { Object::Configure::_get_inheritance_chain('Diamond::D') },
+		_find_class_config_file => sub { Object::Configure::_find_class_config_file('Topic::Probe', $cfg, [$dir]) },
+		_config_candidates      => sub { Object::Configure::_config_candidates($dir, 'x', '.yml') },
+		_file_changed           => sub { Object::Configure::_file_changed($st, $st) },
+		_deep_merge             => sub { Object::Configure::_deep_merge({ a => { b => 1 } }, { a => { c => 2 } }) },
+	);
+
+	foreach my $name (sort keys %calls) {
+		local $_ = $CFG{sentinel};
+		local $@ = $CFG{sentinel};
+		$calls{$name}->();
+		is($_, $CFG{sentinel}, "$name preserves \$_");
+		is($@, $CFG{sentinel}, "$name preserves \$\@");
+	}
+
+	done_testing();
+};
+
+# Strategy: run the main producers of long-lived data and prove none of them
+# creates a reference cycle the garbage collector could not reclaim.
+subtest 'No memory cycles in results or module state' => sub {
+	eval { require Test::Memory::Cycle; 1 } or do {
+		plan skip_all => 'Test::Memory::Cycle not installed';
+		return;
+	};
+
+	my $dir = tempdir(CLEANUP => 1);
+	my $cfg = create_test_config($dir, 'inst-spy.yml', "---\nInst__Spy:\n  speed: 1\n");
+	local %Object::Configure::_object_registry = ();
+	local $Object::Configure::_original_usr1_handler = $CFG{sig_default};
+	my @log;
+
+	my $params = Object::Configure::configure('Inst::Spy', { config_file => $cfg, logger => \@log, cb => sub { 1 } });
+	Test::Memory::Cycle::memory_cycle_ok($params, 'configure() result');
+
+	my $obj = Object::Configure::instantiate(class => 'Inst::Spy', config_file => $cfg);
+	Test::Memory::Cycle::memory_cycle_ok($obj, 'instantiate() result');
+	Test::Memory::Cycle::memory_cycle_ok(\%Object::Configure::_object_registry, 'registry (weak refs only)');
+	Test::Memory::Cycle::memory_cycle_ok(Object::Configure::_build_logger(\@log, 0), '_build_logger() result');
+	Test::Memory::Cycle::memory_cycle_ok(
+		Object::Configure::_deep_merge({ a => { b => 1 } }, { a => { c => 2 } }), '_deep_merge() result');
 
 	done_testing();
 };
