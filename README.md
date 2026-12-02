@@ -633,8 +633,9 @@ documentation for how it writes them.
 
 ## Subroutines/Methods
 
-No public routine changes the caller's `$@`, `$!` or `$_`, or disturbs a
-pending `alarm()`.  This matters because `reload_config()` runs from a
+No public routine changes the caller's `$@`, `$!`, `$?` or `$_`, or
+disturbs a pending `alarm()`.  (`$?` matters at program end, when it is
+the exit status: stopping the watcher must not change it.)  This matters because `reload_config()` runs from a
 `SIGUSR1` handler, at whatever point the program happened to be.
 
 ### Configure($Class, \\%Params)
@@ -964,6 +965,9 @@ appears or disappears.
 - The child exits by itself within one `interval` if the parent dies
 without stopping it (for example through `POSIX::_exit` or `SIGKILL`), so
 it never signals whatever process adopts it.
+- The child is ended at once by `SIGTERM` or `SIGINT` (their default
+action, set before either can reach it), so `disable_hot_reload()` does not
+wait, and none of the parent's `END` blocks or destructors run in it.
 - Stores `{pid => $pid, callback => $cb}` in `%_config_watchers`.
 
 #### Error Messages
@@ -1035,7 +1039,10 @@ Nothing (void).
 
 - Sends SIGTERM to the watcher child.
 - Polls for up to `$KILL_TIMEOUT` seconds (default: 5); escalates to SIGKILL
-if the child has not exited by then.
+if the child has not exited by then.  (The watcher ends at once on SIGTERM, so
+this only happens if something has interfered with it.)
+- Leaves `$?` unchanged, although it waits for the child: when this runs
+at program end, `$?` is the program's exit status.
 - Calls `waitpid` to reap the child.
 - Clears `%_config_watchers`.
 

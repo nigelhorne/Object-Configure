@@ -63,6 +63,22 @@ Revision history for Object::Configure - Runtime Configuration for an Object
 	  restore_signal_handlers() still restores unconditionally.
 
 	[ Bug Fixes ]
+	- With the new 'cache' argument, changing a class's environment
+	  variable (CLASS__key) did not invalidate its cached settings on
+	  Windows, or on any platform when the variable's name was written in
+	  a different case (CLASS__KEY): the cache key matched names case-
+	  sensitively, but Config::Abstraction reads them in any case, and
+	  Windows reports every name in upper case.
+	- A program that had enabled hot reload usually exited with status 15
+	  (or sometimes 9) instead of its real exit status: stopping the
+	  watcher at program end overwrote $?.  disable_hot_reload() now
+	  leaves $? alone, so "exit 0" exits 0 again.
+	- Stopping the watcher (disable_hot_reload(), restore_signal_handlers()
+	  or program end) took five seconds about one time in ten.  The
+	  watcher's SIGTERM handler was a Perl sub, which could miss a signal
+	  that arrived just before it went to sleep, so it was only killed
+	  after the five-second timeout.  The watcher now uses SIGTERM's
+	  default action and stops at once.
 	- Calling enable_hot_reload() before any object was registered
 	  (with register_object() or instantiate()) left SIGUSR1 unhandled,
 	  so the first edit to a config file ended the program.

@@ -781,8 +781,9 @@ documentation for how it writes them.
 
 =head1 SUBROUTINES/METHODS
 
-No public routine changes the caller's C<$@>, C<$!> or C<$_>, or disturbs a
-pending C<alarm()>.  This matters because C<reload_config()> runs from a
+No public routine changes the caller's C<$@>, C<$!>, C<$?> or C<$_>, or
+disturbs a pending C<alarm()>.  (C<$?> matters at program end, when it is
+the exit status: stopping the watcher must not change it.)  This matters because C<reload_config()> runs from a
 C<SIGUSR1> handler, at whatever point the program happened to be.
 
 =head2 configure($class, \%params)
@@ -1475,6 +1476,10 @@ appears or disappears.
 without stopping it (for example through C<POSIX::_exit> or C<SIGKILL>), so
 it never signals whatever process adopts it.
 
+=item * The child is ended at once by C<SIGTERM> or C<SIGINT> (their default
+action, set before either can reach it), so C<disable_hot_reload()> does not
+wait, and none of the parent's C<END> blocks or destructors run in it.
+
 =item * Stores C<{pid =E<gt> $pid, callback =E<gt> $cb}> in C<%_config_watchers>.
 
 =back
@@ -1565,7 +1570,17 @@ sub enable_hot_reload {
 	# Captured before the fork: the child cannot learn it reliably later
 	my $parent_pid = $$;
 
-	if(my $pid = fork()) {
+	# Hold back SIGTERM and SIGINT until the child has set them to their
+	# default action (see _run_config_watcher); the parent's mask is put
+	# back straight after the fork
+	my $saved_mask = POSIX::SigSet->new();
+	POSIX::sigprocmask(POSIX::SIG_BLOCK(), _stop_signals(), $saved_mask);
+
+	my $pid = fork();
+	my $fork_error = $!;	# before sigprocmask can change it
+	POSIX::sigprocmask(POSIX::SIG_SETMASK(), $saved_mask) if $pid || !defined($pid);
+
+	if($pid) {
 		$_config_watchers{pid}      = $pid;
 		$_config_watchers{callback} = $callback;
 		return $pid;
@@ -1576,7 +1591,7 @@ sub enable_hot_reload {
 		_run_config_watcher($interval, $callback, $parent_pid);
 		POSIX::_exit(0);
 	} else {
-		croak("Failed to fork config watcher: $!");
+		croak("Failed to fork config watcher: $fork_error");
 	}
 }
 
@@ -1602,7 +1617,11 @@ Nothing (void).
 =item * Sends SIGTERM to the watcher child.
 
 =item * Polls for up to C<$KILL_TIMEOUT> seconds (default: 5); escalates to SIGKILL
-if the child has not exited by then.
+if the child has not exited by then.  (The watcher ends at once on SIGTERM, so
+this only happens if something has interfered with it.)
+
+=item * Leaves C<$?> unchanged, although it waits for the child: when this runs
+at program end, C<$?> is the program's exit status.
 
 =item * Calls C<waitpid> to reap the child.
 
@@ -1628,6 +1647,12 @@ sub disable_hot_reload {
 	# The watcher may already have exited, so a failed kill() is expected
 	# and must not stop %_config_watchers from being cleared
 	no autodie qw(kill);
+
+	# waitpid() below sets $? to the watcher's wait status.  At program end
+	# (this runs from END) $? is the exit status Perl is about to use, so
+	# without this a program that ended normally exited with 15 (SIGTERM) or
+	# 9 (SIGKILL), whichever stopped the watcher.
+	local $?;
 
 	## MUTANT_SKIP_BEGIN
 	if(my $pid = $_config_watchers{pid}) {
@@ -2161,6 +2186,14 @@ sub _install_usr1_handler {
 	return 1;
 }
 
+# Purpose:   The signals that stop the watcher, as a POSIX::SigSet.
+# Entry:     None.
+# Exit:      Returns a new SigSet holding SIGTERM and SIGINT.
+# Side:      None.
+sub _stop_signals {
+	return POSIX::SigSet->new(POSIX::SIGTERM(), POSIX::SIGINT());
+}
+
 # Purpose:   Call the SIGUSR1 handler that was installed before ours.
 # Entry:     $previous is what $SIG{USR1} held then: a coderef, 'DEFAULT',
 #            'IGNORE', or a sub name ('main::handler', or 'handler', which
@@ -2352,9 +2385,19 @@ sub _run_config_watcher {
 	$interval = int($interval // $DEFAULT_INTERVAL);
 	$interval = $DEFAULT_INTERVAL unless $interval > 0;
 
-	# _exit so the parent's END blocks and destructors do not run in the child
-	local $SIG{TERM} = sub { POSIX::_exit(0) };
-	local $SIG{INT}  = sub { POSIX::_exit(0) };
+	# Let the kernel end the watcher on SIGTERM and SIGINT (their default
+	# action), so the parent's END blocks and destructors never run here.
+	# This used to be a Perl handler calling _exit, but Perl runs those only
+	# between statements: a SIGTERM that arrived just before sleep() was not
+	# handled until the sleep ended, so disable_hot_reload() waited its full
+	# five seconds and then used SIGKILL (about one stop in ten).  A default
+	# action takes effect at once, even in the middle of a system call.
+	local $SIG{TERM} = $SIG_DEFAULT;
+	local $SIG{INT}  = $SIG_DEFAULT;
+
+	# enable_hot_reload() blocks both around the fork, so that neither can
+	# reach the child before the lines above; deliver any that are pending
+	POSIX::sigprocmask(POSIX::SIG_UNBLOCK(), _stop_signals()) unless $^O eq $OS_WINDOWS;
 
 	while(1) {
 		sleep($interval);
@@ -2610,7 +2653,7 @@ sub _file_signature {
 #            what Config::Abstraction returns for that file: both module
 #            versions, the current directory and $0 (they decide which extra
 #            base.*, local.* and script-named files are read), the file's
-#            signature, every SECTION__* environment variable, the variables
+#            signature, every SECTION__* environment variable (any case), the variables
 #            in @CACHE_ENV_VARS, the encryption key file's signature, and the
 #            --SECTION__key=value arguments in @ARGV, in order.  Hashing keeps
 #            keys short and keeps secrets (such as an encryption key) out of
@@ -2625,7 +2668,10 @@ sub _cache_key {
 	my @parts = (
 		$CACHE_FORMAT, $VERSION, $Config::Abstraction::VERSION,
 		Cwd::getcwd(), $0, $file, $section, _file_signature($file),
-		(map { "$_=$ENV{$_}" } sort grep { index($_, $prefix) == 0 } keys %ENV),
+		# Case-insensitive, as Config::Abstraction matches them.  On Windows
+		# %ENV reports every name in upper case, so a case-sensitive match
+		# found none, and a changed variable left a stale entry in use.
+		(map { "$_=$ENV{$_}" } sort grep { /\A\Q$prefix\E/i } keys %ENV),
 		(map { "$_=" . ($ENV{$_} // '') } @CACHE_ENV_VARS),
 		_file_signature($key_file),
 		(grep { /\A--\Q$prefix\E[^=]*=/ } @ARGV),

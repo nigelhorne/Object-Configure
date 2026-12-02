@@ -1077,7 +1077,8 @@ Readonly my %CFG => (
 	sig_default    => 'DEFAULT',
 	sig_ignore     => 'IGNORE',
 	windows        => 'MSWin32',
-	exit_status    => 3,	# arbitrary $? value DESTROY must preserve
+	exit_status    => 3,
+	signal_mask    => 127,	# low bits of a wait status: the signal that ended the child	# arbitrary $? value DESTROY must preserve
 	prune_floor    => 64,	# mirrors $REGISTRY_PRUNE_MIN in the module
 	short_lived    => 10_000,	# registrations of objects that die at once
 	live_objects   => 50,	# objects kept alive through pruning
@@ -1719,9 +1720,10 @@ subtest 'enable_hot_reload() - end to end: edit, signal, object updated, watcher
 # Strategy: run the watcher in a fork against one file and attack it with
 # the three changes that used to be missed or mishandled: an edit, a delete,
 # and a re-create after the delete.  Each must produce a signal.  Then
-# SIGTERM it: it must exit 0 through POSIX::_exit, so the parent's
+# SIGTERM it: SIGTERM's default action must end it at once (a Perl handler
+# could miss a signal that arrived just before sleep()), so the parent's
 # destructors (the canary) never run in the child.
-subtest '_run_config_watcher() - signals on edit, delete and re-create; exits via _exit' => sub {
+subtest '_run_config_watcher() - signals on edit, delete and re-create; ended by SIGTERM' => sub {
 	plan skip_all => 'SIGUSR1 not available on Windows' if $^O eq $CFG{windows};
 
 	my $dir    = tempdir(CLEANUP => 1);
@@ -1751,7 +1753,7 @@ subtest '_run_config_watcher() - signals on edit, delete and re-create; exits vi
 
 	kill('TERM', $pid);
 	waitpid($pid, 0);
-	is($? >> 8, 0, 'watcher exited with status 0 on SIGTERM');
+	is($? & $CFG{signal_mask}, POSIX::SIGTERM(), "ended by SIGTERM's default action");
 	ok(!-e $marker, 'parent destructors did not run in the child');
 	verbose_diag("signals received: $signals");
 
@@ -2423,13 +2425,16 @@ subtest '_cache_key() - covers every input, ignores the rest' => sub {
 
 	local @ARGV = ('--verbose');
 	local %ENV  = %ENV;
-	delete @ENV{ grep { /\AFn__Key__/ } keys %ENV };
+	delete @ENV{ grep { /\AFn__Key__/i } keys %ENV };
 	my $base = $key->();
 	like($base, qr/\A[0-9a-f]{40}\z/, 'a SHA-1 hex digest');
 	is($key->(), $base, 'stable while nothing changes');
 
 	my @covered = (
 		[ 'class environment variable', sub { $ENV{Fn__Key__a} = 2 } ],
+		# Windows reports %ENV names in upper case; Config::Abstraction
+		# matches them case-insensitively, so the key must as well
+		[ 'class environment variable, other case', sub { $ENV{FN__KEY__B} = 2 } ],
 		[ 'environment name',           sub { $ENV{PLACK_ENV} = 'staging' } ],
 		[ 'prefixed @ARGV argument',    sub { push @ARGV, '--Fn__Key__a=3' } ],
 		[ 'section',                    sub { $section = 'Fn__Other' } ],
