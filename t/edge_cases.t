@@ -549,16 +549,16 @@ subtest 'Boundary: undef params defaults to empty hashref (no crash)' => sub {
 
 # =============================================================================
 # Param-type boundary: non-hashref second arg should die with a Perl type error.
-# The module does not pre-validate the params type, so it relies on strict-mode
-# deref to surface the error.  This documents the hostile-input behaviour.
+# configure() checks the params type up front and croaks with a clear message
+# rather than leaving strict-mode deref to fail with "Not a HASH reference".
 # =============================================================================
 subtest 'Boundary: non-hashref params (arrayref) dies' => sub {
 	plan tests => 1;
 
 	throws_ok {
 		Object::Configure::configure('Test::ArrayParams', []);
-	} qr/Not a HASH reference|not a hash ref/i,
-		'Arrayref params causes a Perl type error';
+	} qr/params must be a hash reference/,
+		'Arrayref params croaks with a clear message';
 };
 
 # =============================================================================

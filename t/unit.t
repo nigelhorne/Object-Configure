@@ -173,7 +173,7 @@ subtest 'configure() - API: throws on unreadable config file' => sub {
 		Object::Configure::configure('Test::Class', {
 			config_file => '/nonexistent/path/config.yml'
 		});
-	} qr/Test__Class:.*\/nonexistent\/path\/config\.yml/,
+	} qr/Test::Class:.*\/nonexistent\/path\/config\.yml/,
 		'Throws with file path in message';
 };
 

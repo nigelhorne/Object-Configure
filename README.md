@@ -4,7 +4,7 @@ Object::Configure - Runtime Configuration for an Object
 
 ## Version
 
-0.25
+0.27
 
 ## Description
 
@@ -49,7 +49,7 @@ sub do_work {
     # ...
 }
 
-# Usage -- reads ~/.conf/my-module.yml if it exists:
+# Usage -- reads /etc/myapp/my-module.yml (and any ancestor files beside it):
 my $obj = My::Module->new(config_file => '/etc/myapp/my-module.yml');
 $obj->do_work;
 ```
@@ -368,8 +368,10 @@ ready to pass to `bless`.  This is the core function; call it at the start of yo
     - `logger` (various, optional) -- see ["Logging"](#logging).
     - `carp_on_warn` (boolean, optional, default 0) -- if true, the logger uses
     `Carp::carp` instead of `warn`.
-    - `croak_on_error` (boolean, optional, default 1) -- if true, the logger uses
-    `Carp::croak` instead of `die`.
+    - `croak_on_error` (boolean, optional) -- passed to [Log::Abstraction](https://metacpan.org/pod/Log%3A%3AAbstraction) when
+    set, so that `$logger->error()` croaks.  When absent, Log::Abstraction's own
+    default applies (`error()` does not croak).  Ignored when you pass a ready-made
+    logger object.
 
 #### Returns
 
@@ -398,6 +400,9 @@ permissions or add `config_dirs`.
 This is a warning, not fatal; `configure()` continues with an empty config.
 - `Object::Configure: config_path contains path traversal sequences: PATH` --
 An environment variable set a `config_path` value containing `..`.
+- `Object::Configure: configure: params must be a hash reference` --
+the second argument was not a hashref.  Call `configure($class, \%args)`, not
+`configure($class, %args)`.
 
 #### API Specification
 
@@ -441,7 +446,6 @@ schema => {
             croak_on_error => {
                 type        => 'boolean',
                 optional    => 1,
-                default     => 1,
                 description => 'Use Carp::croak for logger errors',
             },
         },
@@ -559,7 +563,8 @@ Fork a background watcher that sends SIGUSR1 to the parent whenever a tracked
 configuration file changes on disk.  Objects registered via `register_object()`
 then have their configuration reloaded automatically.
 
-**UNIX only.**  On Windows this function is a silent no-op (SIGUSR1 does not exist).
+**UNIX only.**  On Windows this function is a silent no-op (SIGUSR1 does not exist): it
+forks nothing and returns empty.
 
 #### Arguments
 
@@ -568,7 +573,9 @@ Takes a flat hash.  All keys are optional.
 - `interval` (integer >= 1, default: 10)
 
     Seconds between file-modification checks.  Lower values detect changes faster
-    but use more CPU.  Zero or negative values are silently replaced with the default.
+    but use more CPU.  Fractional values are truncated to whole seconds in the
+    watcher, and anything that ends up below 1 (including zero and negative values)
+    is silently replaced with the default.
 
 - `callback` (coderef, optional)
 
@@ -592,6 +599,9 @@ on mtime change.
 
 - `Failed to fork config watcher: OS-ERROR` -- `fork()` returned `undef`.
 Check system resource limits (`ulimit -u`).
+- `Object::Configure::enable_hot_reload: callback must be a code reference` --
+`callback` was given but is not a coderef.  It is checked here because it would
+otherwise only fail later, inside the `SIGUSR1` handler.
 
 #### Usage Example
 
@@ -699,7 +709,8 @@ None.
 #### Returns
 
 An integer >= 0: the count of objects whose configuration was successfully
-reloaded.
+reloaded.  Objects with no config file, or whose file could not be parsed, are
+not counted.
 
 #### Side Effects
 
@@ -872,6 +883,9 @@ if `enable_hot_reload()` has not been called (or the watcher has been stopped).
 use Object::Configure;
 use Data::Dumper;
 
+# register_object() installs the SIGUSR1 handler; enable_hot_reload()
+# starts the watcher.  Both are needed for every field below to be set.
+Object::Configure::register_object(ref($obj), $obj);
 Object::Configure::enable_hot_reload();
 print Dumper(Object::Configure::get_signal_handler_info());
 # {
@@ -940,7 +954,25 @@ args would require a deprecation cycle.
 not include `UNIVERSAL` in its output unless `UNIVERSAL` appears explicitly in
 `@ISA`.  This module appends `UNIVERSAL` manually so that `universal.yml` is
 always discovered.  If a future Perl version changes this behaviour the guard
-(`grep { $_ eq 'UNIVERSAL' }`) remains correct.
+(`any { $_ eq 'UNIVERSAL' }`) remains correct.
+- **Hot reload re-reads only the most specific file.**  `reload_config()`
+reads the last entry of `_config_files` (the object's own class file) with the
+object's own section.  Edits to an ancestor's file or to `universal.yml` do
+trigger `SIGUSR1`, but their values are not re-merged.  Restart the program,
+or re-run `configure()`, to pick up those changes.
+- **Keys removed from a config file stay on the object.**  Reload only adds
+and overwrites keys; it never deletes a key that has disappeared from the file.
+- **The watcher sees only files known when it was forked.**
+`%_config_file_stats` is copied into the child by `fork()`.  Files first loaded
+by a `configure()` call made after `enable_hot_reload()` are not watched until
+you call `disable_hot_reload()` and `enable_hot_reload()` again.
+- **Change detection is stat-based.**  The watcher compares mtime, size and
+inode.  An edit that keeps all three the same (same size, within the same
+second, rewritten in place) is not detected.  Content hashing would close this
+gap at the cost of reading every file on every poll.
+- **Messages are English only.**  Error and warning texts are fixed strings;
+there is no i18n layer.  Callers matching on them should match the stable prefix
+(for example `path traversal` or `must be a hash reference`).
 
 ## Formal Specification
 

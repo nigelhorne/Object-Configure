@@ -1,5 +1,50 @@
 Revision history for Object::Configure - Runtime Configuration for an Object
 
+0.27
+	[ Bug Fixes ]
+	- configure() no longer modifies the hash you pass it.  When a
+	  config file was loaded, coderefs and arrayref loggers were
+	  deleted from your args hash and never put back, so code that
+	  re-used one args hash for several constructors lost them after
+	  the first call.
+	- A config_file given as a bare name (e.g. 'my-child.yml', relative
+	  to the current directory) now finds ancestor config files in the
+	  same directory.  Previously they were looked for in the root
+	  directory, so values from base-class files were silently missing.
+	- A config file found through config_dirs is now watched for hot
+	  reload.  Previously it was loaded but edits to it were never
+	  noticed.
+	- croak_on_error is now honoured.  It was documented but ignored.
+	  It is passed to Log::Abstraction only when you set it, so the
+	  default behaviour (error() does not croak) is unchanged; the POD
+	  wrongly said the default was 1.
+	- The hot-reload watcher now notices a file replaced by an older
+	  copy (cp -p, rsync -t, a VCS checkout) or changed in size within
+	  the same second; it compares mtime, size and inode instead of
+	  only "mtime is newer".  A file that an editor deletes and
+	  re-creates is no longer dropped from the watch list for good.
+	- The watcher child now exits with POSIX::_exit, so your program's
+	  END blocks and destructors no longer run a second time in the
+	  child (which could close shared database handles or remove temp
+	  files).
+	- enable_hot_reload() is now a no-op on Windows, as documented.
+	  Previously it started a pseudo-process that polled forever.
+	- reload_config() now counts only objects that actually had a
+	  config file re-read, as documented.
+
+	[ Changes ]
+	- Error messages for an unreadable or path-traversing config_file
+	  now name the class as My::Class rather than My__Class.  If you
+	  match on the old form, update your pattern.
+	- configure($class, %args) (a hash instead of a hashref) now croaks
+	  with "params must be a hash reference" instead of Perl's "Not a
+	  HASH reference".
+	- enable_hot_reload() croaks if callback is given but is not a code
+	  reference, instead of failing later inside the SIGUSR1 handler.
+	- Documentation fixes and new LIMITATIONS entries (hot reload
+	  re-reads only the most specific file; removed keys stay on the
+	  object; the watcher only knows files loaded before it started).
+
 0.26	Thu Nov 19 09:11:33 AM EST 2026
 	[ Enhancements ]
 	- Perl 5.26 is now the minimum.  Log::Abstraction 0.40 and later,

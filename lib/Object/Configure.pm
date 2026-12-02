@@ -12,7 +12,7 @@ use mro;
 use Params::Get 0.13;
 use Readonly;
 use Return::Set;
-use List::Util   qw(any);
+use List::Util   qw(any first);
 use Scalar::Util qw(blessed weaken);
 use Time::HiRes  qw(time);
 use File::stat;
@@ -32,6 +32,15 @@ Readonly my $DEFAULT_INTERVAL => 10;   # default hot-reload poll interval in sec
 # Catches: ../foo  foo/../bar  foo/..  and leading ../
 # Used in two places; kept as a constant so both guards are always in sync.
 Readonly my $RE_PATH_TRAVERSAL => qr{(?:\A|/)\.\.(?:/|\z)};
+
+# Extensions tried, in order, when looking for an ancestor's config file.
+# The primary file's own extension is always tried first (see _config_candidates).
+Readonly my @CONFIG_EXTENSIONS => qw(.conf .yml .yaml .json);
+
+# File::stat fields compared by the watcher.  mtime alone misses a file that is
+# replaced by an older copy (cp -p, rsync -t, a VCS checkout) and an edit made
+# within the same second; size and inode catch most of those cases.
+Readonly my @WATCHED_STAT_FIELDS => qw(mtime size ino);
 
 # Global registry - intentionally package-level so that the END block and
 # signal handlers installed in one call site share state with all others.
@@ -55,11 +64,11 @@ Object::Configure - Runtime Configuration for an Object
 
 =head1 VERSION
 
-0.26
+0.27
 
 =cut
 
-our $VERSION = 0.26;
+our $VERSION = 0.27;
 
 =head1 DESCRIPTION
 
@@ -110,7 +119,7 @@ B<Hot reload is not supported on Windows> (C<SIGUSR1> does not exist there).
         # ...
     }
 
-    # Usage -- reads ~/.conf/my-module.yml if it exists:
+    # Usage -- reads /etc/myapp/my-module.yml (and any ancestor files beside it):
     my $obj = My::Module->new(config_file => '/etc/myapp/my-module.yml');
     $obj->do_work;
 
@@ -424,8 +433,10 @@ search when C<config_file> is a bare filename with no directory component.
 =item * C<carp_on_warn> (boolean, optional, default 0) -- if true, the logger uses
 C<Carp::carp> instead of C<warn>.
 
-=item * C<croak_on_error> (boolean, optional, default 1) -- if true, the logger uses
-C<Carp::croak> instead of C<die>.
+=item * C<croak_on_error> (boolean, optional) -- passed to L<Log::Abstraction> when
+set, so that C<$logger-E<gt>error()> croaks.  When absent, Log::Abstraction's own
+default applies (C<error()> does not croak).  Ignored when you pass a ready-made
+logger object.
 
 =back
 
@@ -472,6 +483,10 @@ This is a warning, not fatal; C<configure()> continues with an empty config.
 =item * C<Object::Configure: config_path contains path traversal sequences: PATH> --
 An environment variable set a C<config_path> value containing C<..>.
 
+=item * C<Object::Configure: configure: params must be a hash reference> --
+the second argument was not a hashref.  Call C<configure($class, \%args)>, not
+C<configure($class, %args)>.
+
 =back
 
 =head3 API Specification
@@ -515,7 +530,6 @@ An environment variable set a C<config_path> value containing C<..>.
                 croak_on_error => {
                     type        => 'boolean',
                     optional    => 1,
-                    default     => 1,
                     description => 'Use Carp::croak for logger errors',
                 },
             },
@@ -562,6 +576,16 @@ sub configure {
 	croak(__PACKAGE__, ': configure: invalid class name (must be a valid Perl package name): ', $class)
 		unless $class =~ /\A[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*\z/;
 
+	# A common slip is configure($class, %args); fail with a clear message rather
+	# than the opaque "Can't use string as a HASH ref" from the loop below.
+	croak(__PACKAGE__, ': configure: params must be a hash reference')
+		unless ref($params) eq 'HASH';
+
+	# Work on a shallow copy: the stashing below deletes keys, and on the
+	# config-file path those keys were never put back into the caller's hash,
+	# so a caller re-using its args hash silently lost coderefs and loggers.
+	$params = { %{$params} };
+
 	# Config::Abstraction, Log::Abstraction, and Return::Set all use eval internally
 	# Protect the caller's $@ from being clobbered by our internal eval blocks.
 	local $@;
@@ -595,7 +619,7 @@ sub configure {
 	# system files remain the caller's responsibility (document: config_file must be
 	# developer-controlled, never raw user input).
 	if(defined($config_file) && $config_file =~ $RE_PATH_TRAVERSAL) {
-		croak("$class: config_file contains path traversal sequences: $config_file");
+		croak("$original_class: config_file contains path traversal sequences: $config_file");
 	}
 
 	# _get_inheritance_chain returns [UNIVERSAL, ..., Base, Child] (base-first).
@@ -610,7 +634,7 @@ sub configure {
 		# Fail early so the error message carries the OS errno string while $!
 		# is still fresh from the -r test, giving a locale-correct message.
 		if(!$config_dirs && !-r $config_file) {
-			croak("$class: ", $config_file, ": $!");
+			croak("$original_class: ", $config_file, ": $!");
 		}
 
 		foreach my $ancestor_class (reverse @inheritance_chain) {
@@ -644,6 +668,9 @@ sub configure {
 				my $candidate = File::Spec->catfile($dir, $config_file);
 				if(-r $candidate) {
 					push @config_files_to_load, { file => $candidate, class => $original_class };
+					# Track it so hot reload notices edits; without this a file found
+					# only through config_dirs was never watched
+					$_config_file_stats{$candidate} = stat($candidate) if -f $candidate;
 					last;	# stop at first readable hit; later dirs are lower priority
 				}
 			}
@@ -724,7 +751,7 @@ sub configure {
 		# SECURITY (S1 extension - config_path traversal + taint):
 		# config_path arrives from Config::Abstraction, which reads %ENV.  Under
 		# taint mode (-T) the value is tainted; any syscall with a tainted argument
-		# is fatal.  Apply the same $RE_PATH_TRAVERSAL guard as config_file (line 491)
+		# is fatal.  Apply the same $RE_PATH_TRAVERSAL guard as config_file (above)
 		# before any filesystem probe, so the two guards stay in sync.
 		# Exploit: ClassName__config_path=../../etc/shadow causes the hot-reload watcher
 		# to stat() and track an arbitrary system file, leaking mtime changes via SIGUSR1.
@@ -737,7 +764,10 @@ sub configure {
 		}
 	}
 
-	my $croak_on_error = exists($params->{'croak_on_error'}) ? $params->{'croak_on_error'} : 1;
+	# croak_on_error was previously computed and then thrown away.  It is now
+	# forwarded, but only when set, so loggers keep Log::Abstraction's default
+	# (do not croak) unless the caller or a config file asks otherwise.
+	my $croak_on_error = $params->{'croak_on_error'};
 	my $carp_on_warn = exists($params->{'carp_on_warn'}) ? $params->{'carp_on_warn'}   : 0;
 
 	# User-supplied logger always wins over config-file logger.
@@ -745,7 +775,7 @@ sub configure {
 	# $params before config merging so the merge couldn't overwrite it.  Config-file logger
 	# (a hashref from YAML) is only used when the caller gave no explicit logger at all.
 	my $logger_spec = defined($array_logger) ? $array_logger : $params->{'logger'};
-	$params->{'logger'} = _build_logger($logger_spec, $carp_on_warn);
+	$params->{'logger'} = _build_logger($logger_spec, $carp_on_warn, $croak_on_error);
 
 	if(!exists($params->{_config_file})) {
 		$params->{_config_file} = $config_file if defined $config_file;
@@ -876,7 +906,8 @@ Fork a background watcher that sends SIGUSR1 to the parent whenever a tracked
 configuration file changes on disk.  Objects registered via C<register_object()>
 then have their configuration reloaded automatically.
 
-B<UNIX only.>  On Windows this function is a silent no-op (SIGUSR1 does not exist).
+B<UNIX only.>  On Windows this function is a silent no-op (SIGUSR1 does not exist): it
+forks nothing and returns empty.
 
 =head3 Arguments
 
@@ -887,7 +918,9 @@ Takes a flat hash.  All keys are optional.
 =item * C<interval> (integer E<gt>= 1, default: 10)
 
 Seconds between file-modification checks.  Lower values detect changes faster
-but use more CPU.  Zero or negative values are silently replaced with the default.
+but use more CPU.  Fractional values are truncated to whole seconds in the
+watcher, and anything that ends up below 1 (including zero and negative values)
+is silently replaced with the default.
 
 =item * C<callback> (coderef, optional)
 
@@ -921,6 +954,10 @@ on mtime change.
 
 =item * C<Failed to fork config watcher: OS-ERROR> -- C<fork()> returned C<undef>.
 Check system resource limits (C<ulimit -u>).
+
+=item * C<Object::Configure::enable_hot_reload: callback must be a code reference> --
+C<callback> was given but is not a coderef.  It is checked here because it would
+otherwise only fail later, inside the C<SIGUSR1> handler.
 
 =back
 
@@ -983,7 +1020,15 @@ sub enable_hot_reload {
 	$interval    = $DEFAULT_INTERVAL unless $interval > 0;
 	my $callback = $params{callback};
 
-	return if %_config_watchers;	# already watching; avoid double-fork
+	# The callback is invoked from the SIGUSR1 handler; a non-coderef would only
+	# fail there, asynchronously and far from the mistake, so reject it now.
+	croak(__PACKAGE__, '::enable_hot_reload: callback must be a code reference')
+		if defined($callback) && ref($callback) ne 'CODE';
+
+	# Windows has no SIGUSR1, so a watcher could never notify us: the POD promises
+	# a no-op there rather than a pseudo-process polling forever.
+	# A second call while already watching must not fork another watcher.
+	return if $^O eq $OS_WINDOWS || %_config_watchers;
 
 	# Handle fork failure ourselves so the documented croak message is used
 	no autodie qw(fork);
@@ -993,9 +1038,11 @@ sub enable_hot_reload {
 		$_config_watchers{callback} = $callback;
 		return $pid;
 	} elsif(defined $pid) {
-		# Child: run forever, signal parent on change
+		# Child: run forever, signal parent on change.  _exit, not exit: the child
+		# is a copy of the parent, and exit() would run the parent's END blocks and
+		# DESTROY methods here too (closing shared DB handles, removing temp files).
 		_run_config_watcher($interval, $callback);
-		exit 0;
+		POSIX::_exit(0);
 	} else {
 		croak("Failed to fork config watcher: $!");
 	}
@@ -1097,7 +1144,8 @@ None.
 =head3 Returns
 
 An integer E<gt>= 0: the count of objects whose configuration was successfully
-reloaded.
+reloaded.  Objects with no config file, or whose file could not be parsed, are
+not counted.
 
 =head3 Side Effects
 
@@ -1142,8 +1190,9 @@ sub reload_config {
 				# Protect the caller's $@ from being clobbered by our internal eval blocks.
 				local $@;
 				eval {
-					_reload_object_config($obj);
-					$reloaded_count++;
+					# Only count objects that actually had a config file to re-read,
+					# so the return value matches its documented meaning
+					$reloaded_count++ if _reload_object_config($obj);
 				};
 				if($@) {
 					carp("Failed to reload config for object: $@");
@@ -1377,6 +1426,9 @@ if C<enable_hot_reload()> has not been called (or the watcher has been stopped).
     use Object::Configure;
     use Data::Dumper;
 
+    # register_object() installs the SIGUSR1 handler; enable_hot_reload()
+    # starts the watcher.  Both are needed for every field below to be set.
+    Object::Configure::register_object(ref($obj), $obj);
     Object::Configure::enable_hot_reload();
     print Dumper(Object::Configure::get_signal_handler_info());
     # {
@@ -1427,13 +1479,19 @@ sub get_signal_handler_info {
 #            a pre-built Log::Abstraction instance (pass through), or any other
 #            scalar (treated as a logger name / file path).
 #            $carp_on_warn is a boolean controlling Carp::carp integration.
+#            $croak_on_error is optional; when defined it is passed to
+#            Log::Abstraction, when undef Log::Abstraction's default applies.
 # Exit:      Returns a Log::Abstraction instance, or the string 'NULL'.
+#            A pre-built logger is returned untouched (the options are not applied).
 # Side:      May allocate a new Log::Abstraction object.
 sub _build_logger {
-	my ($spec, $carp_on_warn) = @_;
-	$carp_on_warn //= 0;
+	my ($spec, $carp_on_warn, $croak_on_error) = @_;
 
-	return Log::Abstraction->new(carp_on_warn => $carp_on_warn)
+	# Options common to every newly built logger; keys in a hashref spec win
+	my %opts = (carp_on_warn => $carp_on_warn // 0);
+	$opts{croak_on_error} = $croak_on_error if defined $croak_on_error;
+
+	return Log::Abstraction->new(\%opts)
 		unless defined $spec;
 
 	return $LOGGER_NULL
@@ -1443,15 +1501,15 @@ sub _build_logger {
 		if blessed($spec) && $spec->isa('Log::Abstraction');
 
 	if(ref($spec) eq 'ARRAY') {
-		return Log::Abstraction->new(array => $spec, carp_on_warn => $carp_on_warn);
+		return Log::Abstraction->new({ %opts, array => $spec });
 	}
 
 	if(ref($spec) eq 'HASH') {
-		return Log::Abstraction->new({ carp_on_warn => $carp_on_warn, %$spec });
+		return Log::Abstraction->new({ %opts, %$spec });
 	}
 
 	# Scalar: a logger name, file path, or other string identifier passed to L::A
-	return Log::Abstraction->new({ carp_on_warn => $carp_on_warn, logger => $spec });
+	return Log::Abstraction->new({ %opts, logger => $spec });
 }
 
 # Purpose:   Build the ancestor chain needed for config-file discovery and env merging.
@@ -1512,48 +1570,37 @@ sub _find_class_config_file {
 	$base_ext //= '';
 	my $base_dir = File::Spec->catpath($base_vol, $base_dir_part, '');
 
-	# Single-exit-point via labeled block so the cache write happens unconditionally.
-	my $found;
-	SEARCH: {
-		# Dedup: when $base_ext is already .yml/.conf/etc the first candidate would
-		# be a duplicate of a later one, causing a redundant filesystem probe.
-		my %_seen_pat;
-		foreach my $pattern (grep { !$_seen_pat{$_}++ } (
-			File::Spec->catfile($base_dir, "${class_file}${base_ext}"),
-			File::Spec->catfile($base_dir, "${class_file}.conf"),
-			File::Spec->catfile($base_dir, "${class_file}.yml"),
-			File::Spec->catfile($base_dir, "${class_file}.yaml"),
-			File::Spec->catfile($base_dir, "${class_file}.json"),
-		)) {
-			if(-r $pattern && -f $pattern) {
-				$found = $pattern;
-				last SEARCH;
-			}
-		}
+	# The primary file's directory is searched first, then each config_dirs entry.
+	my @search_dirs = ($base_dir, (ref($config_dirs) eq 'ARRAY') ? @$config_dirs : ());
 
-		if($config_dirs && ref($config_dirs) eq 'ARRAY') {
-			foreach my $dir (@$config_dirs) {
-				# Use a copy so the caller's arrayref element is never mutated.
-				(my $clean_dir = $dir) =~ s{/$}{};
-				my %_seen_dir_pat;
-				foreach my $pattern (grep { !$_seen_dir_pat{$_}++ } (
-					"${clean_dir}/${class_file}${base_ext}",
-					"${clean_dir}/${class_file}.conf",
-					"${clean_dir}/${class_file}.yml",
-					"${clean_dir}/${class_file}.yaml",
-					"${clean_dir}/${class_file}.json",
-				)) {
-					if(-r $pattern && -f $pattern) {
-						$found = $pattern;
-						last SEARCH;
-					}
-				}
-			}
-		}
-	}
+	# First readable regular file wins; List::Util::first stops probing at the hit.
+	my $found = first { -r $_ && -f $_ }
+		map { _config_candidates($_, $class_file, $base_ext) } @search_dirs;
 
 	# Cache stores undef for "not found"; callers must use exists, not defined.
 	return ($_find_cache{$cache_key} = $found);
+}
+
+# Purpose:   List the paths at which one directory may hold a class's config file,
+#            most-preferred first.  Shared by the primary-directory and config_dirs
+#            searches in _find_class_config_file so the two cannot drift apart.
+# Entry:     $dir is a directory, or '' meaning "relative to the current directory"
+#            (what splitpath gives for a bare config_file such as 'app.yml').
+#            $class_file is the class name in file form (e.g. 'my-base-class').
+#            $ext is the primary file's extension, possibly ''.
+# Exit:      Returns a list of distinct paths: $ext first, then @CONFIG_EXTENSIONS.
+#            For $dir eq '' the paths are bare file names.  This matters:
+#            File::Spec->catfile('', 'x.yml') is '/x.yml', which searched the root
+#            directory, and a bare name keeps the primary file comparable with
+#            the config_file string the caller passed in.
+# Side:      None (no filesystem access).
+sub _config_candidates {
+	my ($dir, $class_file, $ext) = @_;
+
+	my %seen;	# $ext may itself be .yml etc; skip the duplicate probe
+	my @names = grep { !$seen{$_}++ } map { "${class_file}$_" } ($ext, @CONFIG_EXTENSIONS);
+
+	return ($dir eq '') ? @names : map { File::Spec->catfile($dir, $_) } @names;
 }
 
 # Purpose:   Run as the forked watcher child.  Polls %_config_file_stats and
@@ -1576,8 +1623,9 @@ sub _run_config_watcher {
 	$interval = int($interval // $DEFAULT_INTERVAL);
 	$interval = $DEFAULT_INTERVAL unless $interval > 0;
 
-	local $SIG{TERM} = sub { exit 0 };
-	local $SIG{INT}  = sub { exit 0 };
+	# _exit so the parent's END blocks and destructors do not run in the child
+	local $SIG{TERM} = sub { POSIX::_exit(0) };
+	local $SIG{INT}  = sub { POSIX::_exit(0) };
 
 	while(1) {
 		sleep($interval);
@@ -1585,16 +1633,13 @@ sub _run_config_watcher {
 		my $changes_detected = 0;
 
 		foreach my $config_file (keys %_config_file_stats) {
-			if(-f $config_file) {
-				my $current_stat = stat($config_file);
-				my $stored_stat  = $_config_file_stats{$config_file};
+			# A missing file is recorded as undef rather than dropped from the
+			# watch list, so a file that an editor deletes and re-creates is
+			# still noticed when it comes back
+			my $current_stat = -f $config_file ? stat($config_file) : undef;
 
-				if(!$stored_stat || $current_stat->mtime > $stored_stat->mtime) {
-					$_config_file_stats{$config_file} = $current_stat;
-					$changes_detected = 1;
-				}
-			} else {
-				delete $_config_file_stats{$config_file};
+			if(_file_changed($_config_file_stats{$config_file}, $current_stat)) {
+				$_config_file_stats{$config_file} = $current_stat;
 				$changes_detected = 1;
 			}
 		}
@@ -1607,11 +1652,31 @@ sub _run_config_watcher {
 	}
 }
 
+# Purpose:   Decide whether a watched file differs from its last snapshot.
+#            Split out of _run_config_watcher (which never returns) so the
+#            comparison can be unit-tested without forking.
+# Entry:     $old and $new are File::stat objects, or undef for "file absent".
+# Exit:      Returns 1 if the file appeared, vanished, or any field in
+#            @WATCHED_STAT_FIELDS differs; 0 otherwise (including absent->absent).
+# Side:      None.
+sub _file_changed {
+	my ($old, $new) = @_;
+
+	# Both present: compare fields.  Otherwise it changed iff exactly one is present.
+	my $changed = ($old && $new)
+		? any { $old->$_ != $new->$_ } @WATCHED_STAT_FIELDS
+		: !$old != !$new;
+
+	return $changed ? 1 : 0;
+}
+
 # Purpose:   Reload a single object's configuration from disk and update its fields.
 #            Private properties (prefix '_') are intentionally skipped to avoid
 #            clobbering internal bookkeeping set at construction time.
 # Entry:     $obj must be a blessed reference with a {_config_file} or {_config_files} key.
-# Exit:      Returns nothing; updates $obj in-place.
+# Exit:      Returns 1 if a config file was re-read and applied, false otherwise
+#            (not blessed, no file, traversal refused, or unparsable file).
+#            reload_config() uses this to count real reloads.
 # Side:      Reads from disk. Calls $obj->_on_config_reload if the method exists.
 sub _reload_object_config {
 	my $obj = $_[0];
@@ -1682,7 +1747,8 @@ sub _reload_object_config {
 			if $obj->{logger} && $obj->{logger}->can('info');
 	}
 
-	return;
+	# Success means the file parsed; the failure cases above returned false already
+	return $config ? 1 : 0;
 }
 
 # Purpose:   Replace the logger on an already-constructed object with one
@@ -1696,7 +1762,7 @@ sub _reconfigure_logger
 {
 	my ($obj, $key, $logger_config) = @_;
 	my $carp_on_warn = $obj->{carp_on_warn} || 0;
-	$obj->{$key} = _build_logger($logger_config, $carp_on_warn);
+	$obj->{$key} = _build_logger($logger_config, $carp_on_warn, $obj->{croak_on_error});
 	return;
 }
 
@@ -1781,7 +1847,30 @@ args would require a deprecation cycle.
 not include C<UNIVERSAL> in its output unless C<UNIVERSAL> appears explicitly in
 C<@ISA>.  This module appends C<UNIVERSAL> manually so that C<universal.yml> is
 always discovered.  If a future Perl version changes this behaviour the guard
-(C<grep { $_ eq 'UNIVERSAL' }>) remains correct.
+(C<any { $_ eq 'UNIVERSAL' }>) remains correct.
+
+=item * B<Hot reload re-reads only the most specific file.>  C<reload_config()>
+reads the last entry of C<_config_files> (the object's own class file) with the
+object's own section.  Edits to an ancestor's file or to C<universal.yml> do
+trigger C<SIGUSR1>, but their values are not re-merged.  Restart the program,
+or re-run C<configure()>, to pick up those changes.
+
+=item * B<Keys removed from a config file stay on the object.>  Reload only adds
+and overwrites keys; it never deletes a key that has disappeared from the file.
+
+=item * B<The watcher sees only files known when it was forked.>
+C<%_config_file_stats> is copied into the child by C<fork()>.  Files first loaded
+by a C<configure()> call made after C<enable_hot_reload()> are not watched until
+you call C<disable_hot_reload()> and C<enable_hot_reload()> again.
+
+=item * B<Change detection is stat-based.>  The watcher compares mtime, size and
+inode.  An edit that keeps all three the same (same size, within the same
+second, rewritten in place) is not detected.  Content hashing would close this
+gap at the cost of reading every file on every poll.
+
+=item * B<Messages are English only.>  Error and warning texts are fixed strings;
+there is no i18n layer.  Callers matching on them should match the stable prefix
+(for example C<path traversal> or C<must be a hash reference>).
 
 =back
 

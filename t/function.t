@@ -170,7 +170,7 @@ subtest 'configure() - throws on unreadable config file without config_dirs' => 
 
 	throws_ok {
 		Object::Configure::configure($class, $params);
-	} qr/Test__Class__BadConfig: \/nonexistent\/config\.yml/, 'Croaks on missing config';
+	} qr/Test::Class::BadConfig: \/nonexistent\/config\.yml/, 'Croaks on missing config';
 
 	done_testing();
 };
@@ -899,6 +899,153 @@ subtest 'configure() result has no circular references (memory-cycle check)' => 
 	my $result = Object::Configure::configure('Test::MemCycle', { foo => 'bar' });
 
 	Test::Memory::Cycle::memory_cycle_ok($result, 'No circular refs in configure() output');
+
+	done_testing();
+};
+
+# =============================================================================
+# Regression tests for the 0.27 critique fixes
+# =============================================================================
+
+# Before 0.27 the config-file path deleted coderefs and arrayref loggers from
+# the caller's own hash and only re-attached them to the merged copy.
+subtest 'configure() - caller hash is not mutated on the config-file path' => sub {
+	my $dir = tempdir(CLEANUP => 1);
+	my $cfg = create_test_config($dir, 'no-mutate.yml', "---\nNo__Mutate:\n  k: v\n");
+
+	my $cb   = sub { 1 };
+	my @log;
+	my %args = (config_file => $cfg, cb => $cb, logger => \@log);
+
+	my $result = Object::Configure::configure('No::Mutate', \%args);
+
+	is($result->{k}, 'v', 'Config file value merged');
+	is($result->{cb}, $cb, 'Coderef re-attached to the result');
+	is($args{cb}, $cb, 'Caller hash still holds its coderef');
+	is($args{logger}, \@log, 'Caller hash still holds its arrayref logger');
+	isnt($result, \%args, 'Result is a new hash, not the caller\'s');
+
+	done_testing();
+};
+
+# File::Spec->catfile('', 'x.yml') is '/x.yml', so a bare config_file used to
+# make the ancestor search look in the root directory and miss the base file.
+subtest 'configure() - bare config_file finds ancestor file in current directory' => sub {
+	require Cwd;
+	my $dir  = tempdir(CLEANUP => 1);
+	my $orig = Cwd::getcwd();
+	create_test_config($dir, 'bare-base.yml',  "---\nBare__Base:\n  retries: 3\n");
+	create_test_config($dir, 'bare-child.yml', "---\nBare__Child:\n  timeout: 60\n");
+
+	{
+		no strict 'refs';
+		@{'Bare::Child::ISA'} = ('Bare::Base');
+	}
+
+	chdir $dir or die "chdir $dir: $!";
+	my $result = eval { Object::Configure::configure('Bare::Child', { config_file => 'bare-child.yml' }) };
+	my $err = $@;
+	chdir $orig or die "chdir $orig: $!";
+
+	is($err, '', 'configure() lives');
+	is($result->{timeout}, 60, 'Child file value loaded');
+	is($result->{retries}, 3, 'Base file value inherited from the same (relative) directory');
+	is_deeply($result->{_config_files}, ['bare-base.yml', 'bare-child.yml'],
+		'Each file loaded once, base first');
+
+	done_testing();
+};
+
+subtest '_config_candidates() - relative, absolute and de-duplicated names' => sub {
+	is_deeply([ Object::Configure::_config_candidates('', 'my-class', '.yml') ],
+		[qw(my-class.yml my-class.conf my-class.yaml my-class.json)],
+		'Empty dir gives bare names; primary extension first, not repeated');
+
+	is_deeply([ Object::Configure::_config_candidates('', 'my-class', '') ],
+		[qw(my-class my-class.conf my-class.yml my-class.yaml my-class.json)],
+		'No extension: extensionless name tried first');
+
+	my $dir = File::Spec->catdir(File::Spec->tmpdir(), 'cfg');
+	my ($first) = Object::Configure::_config_candidates($dir, 'my-class', '.json');
+	is($first, File::Spec->catfile($dir, 'my-class.json'), 'Directory joined with File::Spec');
+
+	done_testing();
+};
+
+# A file found only through config_dirs was loaded but never watched.
+subtest 'configure() - file found via config_dirs is tracked for hot reload' => sub {
+	my $dir  = tempdir(CLEANUP => 1);
+	my $path = create_test_config($dir, 'dirs-tracked.yml', "---\nDirs__Tracked:\n  k: v\n");
+
+	local %Object::Configure::_config_file_stats = ();
+	my $result = Object::Configure::configure('Dirs::Tracked', {
+		config_file => 'dirs-tracked.yml',
+		config_dirs => [$dir],
+	});
+
+	is($result->{k}, 'v', 'Value loaded from config_dirs');
+	ok(exists $Object::Configure::_config_file_stats{$path}, 'config_dirs hit is in _config_file_stats');
+
+	done_testing();
+};
+
+# croak_on_error was documented but computed and discarded.
+subtest 'configure() - croak_on_error is forwarded to the logger only when set' => sub {
+	my @log;
+	my $strict = Object::Configure::configure('Croak::On', { logger => \@log, croak_on_error => 1 });
+	throws_ok { $strict->{logger}->error('boom') } qr/boom/, 'croak_on_error => 1: error() croaks';
+
+	my @log2;
+	my $lax = Object::Configure::configure('Croak::Off', { logger => \@log2 });
+	lives_ok { $lax->{logger}->error('quiet') } 'croak_on_error unset: error() does not croak';
+
+	done_testing();
+};
+
+subtest 'enable_hot_reload() - rejects a non-code callback before forking' => sub {
+	local %Object::Configure::_config_watchers = ();
+	throws_ok { Object::Configure::enable_hot_reload(callback => 'not code') }
+		qr/callback must be a code reference/, 'Croaks on string callback';
+	ok(!%Object::Configure::_config_watchers, 'No watcher was started');
+
+	done_testing();
+};
+
+subtest '_file_changed() - appearance, removal and every watched field' => sub {
+	require File::stat;
+	my $dir  = tempdir(CLEANUP => 1);
+	my $path = create_test_config($dir, 'watch.yml', "a: 1\n");
+	my $orig = File::stat::stat($path);
+
+	is(Object::Configure::_file_changed(undef, undef), 0, 'Absent -> absent: unchanged');
+	is(Object::Configure::_file_changed(undef, $orig), 1, 'Absent -> present: changed');
+	is(Object::Configure::_file_changed($orig, undef), 1, 'Present -> absent: changed');
+	is(Object::Configure::_file_changed($orig, File::stat::stat($path)), 0, 'Same file: unchanged');
+
+	# Roll mtime back (as cp -p or rsync -t would): the old '>' test missed this
+	utime($orig->atime, $orig->mtime - 100, $path) or die "utime: $!";
+	is(Object::Configure::_file_changed($orig, File::stat::stat($path)), 1, 'Older mtime: changed');
+
+	# Same mtime, different size
+	create_test_config($dir, 'watch.yml', "a: 1\nb: 2\n");
+	utime($orig->atime, $orig->mtime, $path) or die "utime: $!";
+	is(Object::Configure::_file_changed($orig, File::stat::stat($path)), 1, 'Same mtime, new size: changed');
+
+	done_testing();
+};
+
+subtest 'reload_config() - counts only objects with a config file to re-read' => sub {
+	my $dir = tempdir(CLEANUP => 1);
+	my $cfg = create_test_config($dir, 'count-real.yml', "---\nCount__Real:\n  k: v\n");
+
+	local %Object::Configure::_object_registry = ();
+	my $with    = bless { _config_file => $cfg }, 'Count::Real';
+	my $without = bless {}, 'Count::Real';
+	Object::Configure::register_object('Count::Real', $_) for ($with, $without);
+	Object::Configure::restore_signal_handlers();
+
+	is(Object::Configure::reload_config(), 1, 'Only the object with a file is counted');
+	is($with->{k}, 'v', 'That object was updated');
 
 	done_testing();
 };
