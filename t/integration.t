@@ -2189,15 +2189,38 @@ subtest 'Hot reload: no ordering of calls lets SIGUSR1 end the program' => sub {
 subtest 'Hot reload: an orphaned watcher exits on its own' => sub {
 	plan skip_all => 'SIGUSR1 not available on Windows' if $^O eq $ITEST{windows};
 
+	# kill(0, $pid) cannot tell whether the watcher has exited: when the
+	# process that adopts the orphan never reaps it (a container's PID 1 is
+	# often "tail -f /dev/null", as in GitHub's Alpine job), the watcher stays
+	# a zombie, and kill(0) succeeds on a zombie.  Exiting closes every file
+	# descriptor, zombie or not, so the test waits for end-of-file on a pipe
+	# whose write end only the child and its watcher hold.
+	my ($reader, $writer);
+	{
+		local $^F = 1024;	# not close-on-exec: the child must inherit it
+		pipe($reader, $writer) or die "pipe: $!";
+	}
+
 	my $dir    = tempdir(CLEANUP => 1);
 	my $script = create_test_config($dir, 'order-child.pl', $ORDER_CHILD);
 	my $lines  = run_child($script, [], 'parent_dies', File::Spec->catfile($dir, 'order-obj-orphan.yml'));
+	close($writer);	# now only the watcher, if it still runs, holds it
 	my %got    = map { split /\t/, $_, 2 } @{$lines};
 	my $pid    = $got{watcher};
 
 	ok(defined($pid) && $pid =~ /\A\d+\z/ && $pid > 1, 'child started a watcher') or return;
-	my $gone = wait_until(sub { !kill(0, $pid) }, $ITEST{signal_wait});
+
+	my $gone     = 0;
+	my $deadline = Time::HiRes::time() + $ITEST{signal_wait};
+	while(!$gone && (my $left = $deadline - Time::HiRes::time()) > 0) {
+		my $bits = '';
+		vec($bits, fileno($reader), 1) = 1;
+		next unless select(my $ready = $bits, undef, undef, $left) > 0;
+		$gone = 1 unless sysread($reader, my $byte, 1);	# 0: end of file
+	}
+	close($reader);
 	ok($gone, 'watcher exited after its parent died');
+	verbose_diag("watcher $pid " . ($gone ? 'exited' : 'still running'));
 	kill('KILL', $pid) unless $gone;
 
 	done_testing();
