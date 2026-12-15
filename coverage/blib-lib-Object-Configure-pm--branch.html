@@ -70,119 +70,119 @@ https://pjcj.net
 <tr><td class="h"><a id="L1582">1582</a></td><td class="c0">50</td><td class="c3">T</td><td class="c0">F</td><td class="s">if $pid or not defined $pid</td></tr>
 <tr><td class="h"><a id="L1584">1584</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if ($pid) { }</td></tr>
 <tr><td class="h"></td><td class="c0">50</td><td class="c0">T</td><td class="c3">F</td><td class="s">elsif (defined $pid) { }</td></tr>
-<tr><td class="h"><a id="L1659">1659</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (my $pid = $_config_watchers{&#39;pid&#39;})</td></tr>
-<tr><td class="h"><a id="L1667">1667</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if ($pid =~ /\A[0-9]+\z/ and $pid &gt; 1 and $pid != $$)</td></tr>
-<tr><td class="h"><a id="L1684">1684</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if ($kid == 0)</td></tr>
-<tr><td class="h"><a id="L1806">1806</a></td><td class="c0">50</td><td class="c3">T</td><td class="c0">F</td><td class="s">if (my $obj = $$obj_ref)</td></tr>
-<tr><td class="h"><a id="L1812">1812</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if _reload_object_config($obj, \%pass)</td></tr>
-<tr><td class="h"><a id="L1814">1814</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if ($@)</td></tr>
-<tr><td class="h"><a id="L1820">1820</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless @$objects</td></tr>
-<tr><td class="h"><a id="L1956">1956</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless defined $class and defined $obj</td></tr>
-<tr><td class="h"><a id="L1963">1963</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless &amp;blessed($obj)</td></tr>
-<tr><td class="h"><a id="L1975">1975</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (@{$list;} &gt;= ($_registry_prune_at{$class} // $REGISTRY_PRUNE_MIN))</td></tr>
-<tr><td class="h"><a id="L1978">1978</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">$next &gt; $REGISTRY_PRUNE_MIN ? :</td></tr>
-<tr><td class="h"><a id="L2044">2044</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if %_config_watchers</td></tr>
-<tr><td class="h"><a id="L2046">2046</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (defined $_original_usr1_handler)</td></tr>
-<tr><td class="h"><a id="L2047">2047</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless $^O eq $OS_WINDOWS</td></tr>
-<tr><td class="h"><a id="L2150">2150</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if defined $_original_usr1_handler</td></tr>
-<tr><td class="h"><a id="L2154">2154</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if $^O eq $OS_WINDOWS</td></tr>
-<tr><td class="h"><a id="L2165">2165</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless eval {
+<tr><td class="h"><a id="L1664">1664</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (my $pid = $_config_watchers{&#39;pid&#39;})</td></tr>
+<tr><td class="h"><a id="L1672">1672</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if ($pid =~ /\A[0-9]+\z/ and $pid &gt; 1 and $pid != $$)</td></tr>
+<tr><td class="h"><a id="L1691">1691</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if ($kid == 0)</td></tr>
+<tr><td class="h"><a id="L1813">1813</a></td><td class="c0">50</td><td class="c3">T</td><td class="c0">F</td><td class="s">if (my $obj = $$obj_ref)</td></tr>
+<tr><td class="h"><a id="L1819">1819</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if _reload_object_config($obj, \%pass)</td></tr>
+<tr><td class="h"><a id="L1821">1821</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if ($@)</td></tr>
+<tr><td class="h"><a id="L1827">1827</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless @$objects</td></tr>
+<tr><td class="h"><a id="L1963">1963</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless defined $class and defined $obj</td></tr>
+<tr><td class="h"><a id="L1970">1970</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless &amp;blessed($obj)</td></tr>
+<tr><td class="h"><a id="L1982">1982</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (@{$list;} &gt;= ($_registry_prune_at{$class} // $REGISTRY_PRUNE_MIN))</td></tr>
+<tr><td class="h"><a id="L1985">1985</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">$next &gt; $REGISTRY_PRUNE_MIN ? :</td></tr>
+<tr><td class="h"><a id="L2051">2051</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if %_config_watchers</td></tr>
+<tr><td class="h"><a id="L2053">2053</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (defined $_original_usr1_handler)</td></tr>
+<tr><td class="h"><a id="L2054">2054</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless $^O eq $OS_WINDOWS</td></tr>
+<tr><td class="h"><a id="L2157">2157</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if defined $_original_usr1_handler</td></tr>
+<tr><td class="h"><a id="L2161">2161</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if $^O eq $OS_WINDOWS</td></tr>
+<tr><td class="h"><a id="L2172">2172</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless eval {
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;do {
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;reload_config();
 1
 }
 }</td></tr>
-<tr><td class="h"><a id="L2170">2170</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (my $cb = $_config_watchers{&#39;callback&#39;})</td></tr>
-<tr><td class="h"><a id="L2172">2172</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless eval {
+<tr><td class="h"><a id="L2177">2177</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (my $cb = $_config_watchers{&#39;callback&#39;})</td></tr>
+<tr><td class="h"><a id="L2179">2179</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless eval {
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;do {
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&amp;$cb();
 1
 }
 }</td></tr>
-<tr><td class="h"><a id="L2215">2215</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (&amp;reftype($previous) // &quot;&quot;) eq &quot;CODE&quot;</td></tr>
-<tr><td class="h"><a id="L2219">2219</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if not defined $previous or $previous eq $SIG_DEFAULT or $previous eq $SIG_IGNORE</td></tr>
-<tr><td class="h"><a id="L2221">2221</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">$previous =~ /::/ ? :</td></tr>
-<tr><td class="h"><a id="L2222">2222</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">defined &amp;{$name;} ? :</td></tr>
-<tr><td class="h"><a id="L2223">2223</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if $code</td></tr>
-<tr><td class="h"><a id="L2247">2247</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if defined $croak_on_error</td></tr>
-<tr><td class="h"><a id="L2249">2249</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless defined $spec</td></tr>
-<tr><td class="h"><a id="L2252">2252</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if not ref $spec and $spec eq $LOGGER_NULL</td></tr>
-<tr><td class="h"><a id="L2255">2255</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if &amp;blessed($spec) and $spec-&gt;isa(&quot;Log::Abstraction&quot;)</td></tr>
-<tr><td class="h"><a id="L2258">2258</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (ref $spec eq &quot;ARRAY&quot;)</td></tr>
-<tr><td class="h"><a id="L2262">2262</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (ref $spec eq &quot;HASH&quot;)</td></tr>
-<tr><td class="h"><a id="L2285">2285</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if $_chain_cache{$class}</td></tr>
-<tr><td class="h"><a id="L2293">2293</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless &amp;any(sub {
+<tr><td class="h"><a id="L2222">2222</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (&amp;reftype($previous) // &quot;&quot;) eq &quot;CODE&quot;</td></tr>
+<tr><td class="h"><a id="L2226">2226</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if not defined $previous or $previous eq $SIG_DEFAULT or $previous eq $SIG_IGNORE</td></tr>
+<tr><td class="h"><a id="L2228">2228</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">$previous =~ /::/ ? :</td></tr>
+<tr><td class="h"><a id="L2229">2229</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">defined &amp;{$name;} ? :</td></tr>
+<tr><td class="h"><a id="L2230">2230</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if $code</td></tr>
+<tr><td class="h"><a id="L2254">2254</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if defined $croak_on_error</td></tr>
+<tr><td class="h"><a id="L2256">2256</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless defined $spec</td></tr>
+<tr><td class="h"><a id="L2259">2259</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if not ref $spec and $spec eq $LOGGER_NULL</td></tr>
+<tr><td class="h"><a id="L2262">2262</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if &amp;blessed($spec) and $spec-&gt;isa(&quot;Log::Abstraction&quot;)</td></tr>
+<tr><td class="h"><a id="L2265">2265</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (ref $spec eq &quot;ARRAY&quot;)</td></tr>
+<tr><td class="h"><a id="L2269">2269</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (ref $spec eq &quot;HASH&quot;)</td></tr>
+<tr><td class="h"><a id="L2292">2292</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if $_chain_cache{$class}</td></tr>
+<tr><td class="h"><a id="L2300">2300</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless &amp;any(sub {
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$_ eq &quot;UNIVERSAL&quot;;
 }
 , @mro)</td></tr>
-<tr><td class="h"><a id="L2324">2324</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if exists $_find_cache{$cache_key}</td></tr>
-<tr><td class="h"><a id="L2338">2338</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if -r $_</td></tr>
-<tr><td class="h"><a id="L2364">2364</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">$dir eq &#39;&#39; ? :</td></tr>
-<tr><td class="h"><a id="L2390">2390</a></td><td class="c0">0</td><td class="c0">T</td><td class="c0">F</td><td class="s">unless $interval &gt; 0</td></tr>
-<tr><td class="h"><a id="L2404">2404</a></td><td class="c0">0</td><td class="c0">T</td><td class="c0">F</td><td class="s">unless $^O eq $OS_WINDOWS</td></tr>
-<tr><td class="h"><a id="L2414">2414</a></td><td class="c0">0</td><td class="c0">T</td><td class="c0">F</td><td class="s">if getppid != $parent_pid</td></tr>
-<tr><td class="h"><a id="L2422">2422</a></td><td class="c0">0</td><td class="c0">T</td><td class="c0">F</td><td class="s">-f $config_file ? :</td></tr>
-<tr><td class="h"><a id="L2424">2424</a></td><td class="c0">0</td><td class="c0">T</td><td class="c0">F</td><td class="s">if (_file_changed($_config_file_stats{$config_file}, $current_stat))</td></tr>
-<tr><td class="h"><a id="L2430">2430</a></td><td class="c0">0</td><td class="c0">T</td><td class="c0">F</td><td class="s">if ($changes_detected and $^O ne $OS_WINDOWS)</td></tr>
-<tr><td class="h"><a id="L2449">2449</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">$old &amp;&amp; $new ? :</td></tr>
-<tr><td class="h"><a id="L2451">2451</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">$changed ? :</td></tr>
-<tr><td class="h"><a id="L2465">2465</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless &amp;blessed($obj)</td></tr>
-<tr><td class="h"><a id="L2478">2478</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (my $bad = &amp;first(sub {
+<tr><td class="h"><a id="L2331">2331</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if exists $_find_cache{$cache_key}</td></tr>
+<tr><td class="h"><a id="L2345">2345</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if -r $_</td></tr>
+<tr><td class="h"><a id="L2371">2371</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">$dir eq &#39;&#39; ? :</td></tr>
+<tr><td class="h"><a id="L2397">2397</a></td><td class="c0">0</td><td class="c0">T</td><td class="c0">F</td><td class="s">unless $interval &gt; 0</td></tr>
+<tr><td class="h"><a id="L2411">2411</a></td><td class="c0">0</td><td class="c0">T</td><td class="c0">F</td><td class="s">unless $^O eq $OS_WINDOWS</td></tr>
+<tr><td class="h"><a id="L2421">2421</a></td><td class="c0">0</td><td class="c0">T</td><td class="c0">F</td><td class="s">if getppid != $parent_pid</td></tr>
+<tr><td class="h"><a id="L2429">2429</a></td><td class="c0">0</td><td class="c0">T</td><td class="c0">F</td><td class="s">-f $config_file ? :</td></tr>
+<tr><td class="h"><a id="L2431">2431</a></td><td class="c0">0</td><td class="c0">T</td><td class="c0">F</td><td class="s">if (_file_changed($_config_file_stats{$config_file}, $current_stat))</td></tr>
+<tr><td class="h"><a id="L2437">2437</a></td><td class="c0">0</td><td class="c0">T</td><td class="c0">F</td><td class="s">if ($changes_detected and $^O ne $OS_WINDOWS)</td></tr>
+<tr><td class="h"><a id="L2456">2456</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">$old &amp;&amp; $new ? :</td></tr>
+<tr><td class="h"><a id="L2458">2458</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">$changed ? :</td></tr>
+<tr><td class="h"><a id="L2472">2472</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless &amp;blessed($obj)</td></tr>
+<tr><td class="h"><a id="L2485">2485</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (my $bad = &amp;first(sub {
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;_is_path_traversal($_-&gt;[0]);
 }
 , @{$sources;}))</td></tr>
-<tr><td class="h"><a id="L2486">2486</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless @present</td></tr>
-<tr><td class="h"><a id="L2491">2491</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (my $size = _config_too_large($source-&gt;[0]))</td></tr>
-<tr><td class="h"><a id="L2501">2501</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless my $settings = _source_settings(@{$source;}, $pass)</td></tr>
-<tr><td class="h"><a id="L2506">2506</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless $new_params</td></tr>
-<tr><td class="h"><a id="L2509">2509</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if $key =~ /^_/</td></tr>
-<tr><td class="h"><a id="L2519">2519</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if ($key ne &#39;logger&#39;) { }</td></tr>
+<tr><td class="h"><a id="L2493">2493</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless @present</td></tr>
+<tr><td class="h"><a id="L2498">2498</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (my $size = _config_too_large($source-&gt;[0]))</td></tr>
+<tr><td class="h"><a id="L2508">2508</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless my $settings = _source_settings(@{$source;}, $pass)</td></tr>
+<tr><td class="h"><a id="L2513">2513</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless $new_params</td></tr>
+<tr><td class="h"><a id="L2516">2516</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if $key =~ /^_/</td></tr>
+<tr><td class="h"><a id="L2526">2526</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if ($key ne &#39;logger&#39;) { }</td></tr>
 <tr><td class="h"></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">elsif (defined $val) { }</td></tr>
-<tr><td class="h"><a id="L2528">2528</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if $obj-&gt;can(&quot;_on_config_reload&quot;)</td></tr>
-<tr><td class="h"><a id="L2534">2534</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (&amp;blessed($obj-&gt;{&#39;logger&#39;}) and $obj-&gt;{&#39;logger&#39;}-&gt;can(&quot;info&quot;))</td></tr>
-<tr><td class="h"><a id="L2559">2559</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (ref $files eq &quot;ARRAY&quot; and @{$files;})</td></tr>
-<tr><td class="h"><a id="L2560">2560</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (ref $sections eq &quot;ARRAY&quot; and @{$sections;} == @{$files;})</td></tr>
-<tr><td class="h"><a id="L2563">2563</a></td><td class="c0">50</td><td class="c3">T</td><td class="c0">F</td><td class="s">$files-&gt;[-1] ? :</td></tr>
-<tr><td class="h"><a id="L2567">2567</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">$file ? :</td></tr>
-<tr><td class="h"><a id="L2585">2585</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if ($pass) { }</td></tr>
-<tr><td class="h"><a id="L2588">2588</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless ($pass-&gt;{$key}++)</td></tr>
-<tr><td class="h"><a id="L2590">2590</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if ($config) { }</td></tr>
-<tr><td class="h"><a id="L2600">2600</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">$config ? :</td></tr>
-<tr><td class="h"><a id="L2615">2615</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if ($config and $_config_abstraction_can_reload)</td></tr>
-<tr><td class="h"><a id="L2617">2617</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if eval {
+<tr><td class="h"><a id="L2535">2535</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if $obj-&gt;can(&quot;_on_config_reload&quot;)</td></tr>
+<tr><td class="h"><a id="L2541">2541</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (&amp;blessed($obj-&gt;{&#39;logger&#39;}) and $obj-&gt;{&#39;logger&#39;}-&gt;can(&quot;info&quot;))</td></tr>
+<tr><td class="h"><a id="L2566">2566</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (ref $files eq &quot;ARRAY&quot; and @{$files;})</td></tr>
+<tr><td class="h"><a id="L2567">2567</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (ref $sections eq &quot;ARRAY&quot; and @{$sections;} == @{$files;})</td></tr>
+<tr><td class="h"><a id="L2570">2570</a></td><td class="c0">50</td><td class="c3">T</td><td class="c0">F</td><td class="s">$files-&gt;[-1] ? :</td></tr>
+<tr><td class="h"><a id="L2574">2574</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">$file ? :</td></tr>
+<tr><td class="h"><a id="L2592">2592</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if ($pass) { }</td></tr>
+<tr><td class="h"><a id="L2595">2595</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless ($pass-&gt;{$key}++)</td></tr>
+<tr><td class="h"><a id="L2597">2597</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if ($config) { }</td></tr>
+<tr><td class="h"><a id="L2607">2607</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">$config ? :</td></tr>
+<tr><td class="h"><a id="L2622">2622</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if ($config and $_config_abstraction_can_reload)</td></tr>
+<tr><td class="h"><a id="L2624">2624</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if eval {
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;do {
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$config-&gt;reload;
 1
 }
 }</td></tr>
-<tr><td class="h"><a id="L2637">2637</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">$^O eq $OS_WINDOWS ? :</td></tr>
-<tr><td class="h"><a id="L2648">2648</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">defined $path ? :</td></tr>
-<tr><td class="h"><a id="L2650">2650</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">@st ? :</td></tr>
-<tr><td class="h"><a id="L2700">2700</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless (eval {
+<tr><td class="h"><a id="L2644">2644</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">$^O eq $OS_WINDOWS ? :</td></tr>
+<tr><td class="h"><a id="L2655">2655</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">defined $path ? :</td></tr>
+<tr><td class="h"><a id="L2657">2657</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">@st ? :</td></tr>
+<tr><td class="h"><a id="L2707">2707</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless (eval {
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;do {
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$entry = $cache-&gt;get($key);
 1
 }
 })</td></tr>
-<tr><td class="h"><a id="L2709">2709</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless ref $entry eq &quot;HASH&quot; and ($entry-&gt;{&#39;format&#39;} // 0) == $CACHE_FORMAT and ref $entry-&gt;{&#39;settings&#39;} eq &quot;HASH&quot; and ref $entry-&gt;{&#39;files&#39;} eq &quot;ARRAY&quot;</td></tr>
-<tr><td class="h"><a id="L2713">2713</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if &amp;any(sub {
+<tr><td class="h"><a id="L2716">2716</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless ref $entry eq &quot;HASH&quot; and ($entry-&gt;{&#39;format&#39;} // 0) == $CACHE_FORMAT and ref $entry-&gt;{&#39;settings&#39;} eq &quot;HASH&quot; and ref $entry-&gt;{&#39;files&#39;} eq &quot;ARRAY&quot;</td></tr>
+<tr><td class="h"><a id="L2720">2720</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if &amp;any(sub {
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;_file_signature($_-&gt;[0]) ne $_-&gt;[1];
 }
 , @{$$entry{&quot;files&quot;};})</td></tr>
-<tr><td class="h"><a id="L2731">2731</a></td><td class="c0">50</td><td class="c3">T</td><td class="c0">F</td><td class="s">$config-&gt;can(&#39;found&#39;) ? :</td></tr>
-<tr><td class="h"><a id="L2739">2739</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless eval {
+<tr><td class="h"><a id="L2738">2738</a></td><td class="c0">50</td><td class="c3">T</td><td class="c0">F</td><td class="s">$config-&gt;can(&#39;found&#39;) ? :</td></tr>
+<tr><td class="h"><a id="L2746">2746</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless eval {
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;do {
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$cache-&gt;set($key, $entry);
 1
 }
 }</td></tr>
-<tr><td class="h"><a id="L2756">2756</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">defined $size &amp;&amp; $size &gt; $MAX_CONFIG_FILE_SIZE ? :</td></tr>
-<tr><td class="h"><a id="L2778">2778</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">ref $settings eq &#39;HASH&#39; ? :</td></tr>
-<tr><td class="h"><a id="L2804">2804</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless ref $base eq &quot;HASH&quot;</td></tr>
-<tr><td class="h"><a id="L2805">2805</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless ref $overlay eq &quot;HASH&quot;</td></tr>
-<tr><td class="h"><a id="L2810">2810</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (ref $overlay-&gt;{$key} eq &#39;HASH&#39; and ref $result-&gt;{$key} eq &#39;HASH&#39;) { }</td></tr>
-<tr><td class="h"><a id="L2826">2826</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if ($_usr1_guard) { }</td></tr>
-<tr><td class="h"><a id="L2856">2856</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (ref $live eq &quot;CODE&quot; and ref $self-&gt;{&#39;handler&#39;} eq &quot;CODE&quot; and $live == $self-&gt;{&#39;handler&#39;})</td></tr>
+<tr><td class="h"><a id="L2763">2763</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">defined $size &amp;&amp; $size &gt; $MAX_CONFIG_FILE_SIZE ? :</td></tr>
+<tr><td class="h"><a id="L2785">2785</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">ref $settings eq &#39;HASH&#39; ? :</td></tr>
+<tr><td class="h"><a id="L2811">2811</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless ref $base eq &quot;HASH&quot;</td></tr>
+<tr><td class="h"><a id="L2812">2812</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">unless ref $overlay eq &quot;HASH&quot;</td></tr>
+<tr><td class="h"><a id="L2817">2817</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (ref $overlay-&gt;{$key} eq &#39;HASH&#39; and ref $result-&gt;{$key} eq &#39;HASH&#39;) { }</td></tr>
+<tr><td class="h"><a id="L2833">2833</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if ($_usr1_guard) { }</td></tr>
+<tr><td class="h"><a id="L2863">2863</a></td><td class="c3">100</td><td class="c3">T</td><td class="c3">F</td><td class="s">if (ref $live eq &quot;CODE&quot; and ref $self-&gt;{&#39;handler&#39;} eq &quot;CODE&quot; and $live == $self-&gt;{&#39;handler&#39;})</td></tr>
 </table>
 </body>
 </html>
