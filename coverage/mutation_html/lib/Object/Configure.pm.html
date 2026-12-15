@@ -291,12 +291,14 @@ a.intra-dot:hover { color: #7700bb; }
 <button class="toggle" onclick="toggleTheme()">🌙 Toggle Theme</button>
 <h1>lib/Object/Configure.pm</h1>
 <div class="nav"><a href="../../../index.html">Index</a>
-</div><div class='summary'>
+</div><p><em>1 killed mutant(s) made the tests hang and were stopped by --timeout.</em></p>
+<div class='summary'>
 <strong>Structural Coverage (Approximate)</strong><p>
 TER1 (Statement): 96.01%<br>
 TER2 (Branch): 91.53%<br>
 TER3 (LCSAJ): 100.0% (25/25)<br>
 Approximate LCSAJ segments: 249<br>
+<p><em>39 line(s) excluded by MUTANT_SKIP annotations.</em></p>
 </div>
 
     <div class="legend">
@@ -457,11 +459,11 @@ Approximate LCSAJ segments: 249<br>
 </span><span class="">  116: 
 </span><span class="">  117: =head1 VERSION
 </span><span class="">  118: 
-</span><span class="">  119: 0.27
+</span><span class="">  119: 0.28
 </span><span class="">  120: 
 </span><span class="">  121: =cut
 </span><span class="">  122: 
-</span><span class="">  123: our $VERSION = &#39;0.27&#39;;
+</span><span class="">  123: our $VERSION = &#39;0.28&#39;;
 </span><span class="">  124: 
 </span><span class="">  125: =head1 DESCRIPTION
 </span><span class="">  126: 
@@ -789,19 +791,13 @@ Approximate LCSAJ segments: 249<br>
 </span><span class="">  448: 
 </span><span class="">  449: Things the key cannot see, and which therefore need the cache&#39;s own expiry
 </span><span class="">  450: (for example C&lt;CHI-E&lt;gt&gt;new(..., expires_in =E&lt;gt&gt; &#39;10 min&#39;)&gt;) if they matter
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  451: to you:
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  452: 
+</span><span class="">  451: to you:
+</span><span class="">  452: 
 </span><span class="">  453: =over 4
 </span><span class="">  454: 
 </span><span class="">  455: =item * a config file that did not exist when the entry was cached and has
-</span><span class="survived-1 tooltip" data-tooltip="Mutation survived. Add targeted tests to validate this branch.">  456: appeared since (such as a new C&lt;local.yaml&gt;);
-</span>
-					<details class="mutant-details">
-					<summary>Mutants (Total: 1, Killed: 0, Survived: 1)</summary>
-					<ul>
-				<li><b>COND_INV_456_2: Invert condition if to unless</b><br>MEDIUM: Add tests asserting both true and false outcomes
-</li></ul></details>
-<span class="">  457: 
+</span><span class="">  456: appeared since (such as a new C&lt;local.yaml&gt;);
+</span><span class="">  457: 
 </span><span class="">  458: =item * a new encryption key given in the same key file with the same size
 </span><span class="">  459: and timestamp.
 </span><span class="">  460: 
@@ -818,11 +814,11 @@ Approximate LCSAJ segments: 249<br>
 </span><span class="">  471: 
 </span><span class="">  472:     # my-parent-class.yml
 </span><span class="">  473:     ---
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  474:     My__Parent__Class:
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  475:       timeout: 30
+</span><span class="">  474:     My__Parent__Class:
+</span><span class="">  475:       timeout: 30
 </span><span class="">  476:       retries: 3
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  477: 
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  478: =head2 Configuration resolution order
+</span><span class="">  477: 
+</span><span class="">  478: =head2 Configuration resolution order
 </span><span class="">  479: 
 </span><span class="">  480: The following sources are merged from I&lt;lowest&gt; to I&lt;highest&gt; priority.  A value
 </span><span class="">  481: from a higher-priority source always wins over a lower-priority one.
@@ -835,8 +831,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class="">  488: 
 </span><span class="">  489: =item 2. B&lt;UNIVERSAL section&gt; -- the C&lt;UNIVERSAL:&gt; block in C&lt;universal.yml&gt; (or
 </span><span class="">  490: C&lt;universal.conf&gt;, C&lt;universal.json&gt;) in your config directories, if the file exists.
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  491: 
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  492: =item 3. B&lt;Ancestor class config files&gt; -- walked base-first through C&lt;@ISA&gt; using
+</span><span class="">  491: 
+</span><span class="">  492: =item 3. B&lt;Ancestor class config files&gt; -- walked base-first through C&lt;@ISA&gt; using
 </span><span class="">  493: the class&#39;s Method Resolution Order (MRO).
 </span><span class="">  494: 
 </span><span class="">  495: =item 4. B&lt;Primary config file&gt; -- the file named by the C&lt;config_file&gt; argument.
@@ -844,26 +840,26 @@ Approximate LCSAJ segments: 249<br>
 </span><span class="">  497: =item 5. B&lt;Environment variables&gt; -- named C&lt;ClassName__key=value&gt;, where C&lt;::&gt; in
 </span><span class="">  498: the class name is replaced by C&lt;__&gt;.  These are the I&lt;highest&gt; priority.
 </span><span class="">  499: 
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  500: =back
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  501: 
+</span><span class="">  500: =back
+</span><span class="">  501: 
 </span><span class="">  502: =head2 UNIVERSAL configuration
 </span><span class="">  503: 
 </span><span class="">  504: If you create C&lt;universal.yml&gt; in your config directory with a C&lt;UNIVERSAL:&gt; section,
 </span><span class="">  505: those settings apply to every class that uses C&lt;Object::Configure&gt; unless a
 </span><span class="">  506: more-specific source overrides them:
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  507: 
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  508:     # ~/.conf/universal.yml
+</span><span class="">  507: 
+</span><span class="">  508:     # ~/.conf/universal.yml
 </span><span class="">  509:     ---
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  510:     UNIVERSAL:
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  511:       timeout: 30
+</span><span class="">  510:     UNIVERSAL:
+</span><span class="">  511:       timeout: 30
 </span><span class="">  512:       logger:
 </span><span class="">  513:         level: warning
 </span><span class="">  514: 
 </span><span class="">  515: =head2 Logging
 </span><span class="">  516: 
 </span><span class="">  517: C&lt;configure()&gt; always sets C&lt;$params-E&lt;gt&gt;{logger}&gt; to a L&lt;Log::Abstraction&gt;
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  518: instance.  You can control it by passing a C&lt;logger&gt; key:
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  519: 
+</span><span class="">  518: instance.  You can control it by passing a C&lt;logger&gt; key:
+</span><span class="">  519: 
 </span><span class="">  520:     # Arrayref: messages are captured into @log (protected from merge override)
 </span><span class="">  521:     configure($class, { logger =&gt; \@log });
 </span><span class="">  522: 
@@ -888,8 +884,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class="">  541:     ClassName__key
 </span><span class="">  542: 
 </span><span class="">  543: where C&lt;::&gt; in the class name is replaced by two underscores.
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  544: 
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  545:     export My__Module__timeout=60
+</span><span class="">  544: 
+</span><span class="">  545:     export My__Module__timeout=60
 </span><span class="">  546:     export My__Module__logger__level=debug
 </span><span class="">  547: 
 </span><span class="">  548: =head1 HOT RELOAD
@@ -913,8 +909,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class="">  566: 
 </span><span class="">  567: =item 5. Your main program calls C&lt;disable_hot_reload()&gt; on shutdown.
 </span><span class="">  568: 
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  569: =back
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  570: 
+</span><span class="">  569: =back
+</span><span class="">  570: 
 </span><span class="">  571: Steps 1 and 2 may happen in either order: C&lt;enable_hot_reload()&gt; installs
 </span><span class="">  572: the C&lt;SIGUSR1&gt; handler itself if no object has been registered yet.  (Before
 </span><span class="">  573: version 0.27, starting the watcher first meant the first config edit ended
@@ -933,14 +929,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class="">  586: callback, if any (a failure in either is reported with C&lt;carp&gt;, never thrown);
 </span><span class="">  587: 
 </span><span class="">  588: =item 2. calls the saved handler with the same arguments Perl passed (the
-</span><span class="survived-1 tooltip" data-tooltip="Mutation survived. Add targeted tests to validate this branch.">  589: signal name), before returning.
-</span>
-					<details class="mutant-details">
-					<summary>Mutants (Total: 1, Killed: 0, Survived: 1)</summary>
-					<ul>
-				<li><b>COND_INV_589_3: Invert condition if to unless</b><br>MEDIUM: Add tests asserting both true and false outcomes
-</li></ul></details>
-<span class="">  590: 
+</span><span class="">  589: signal name), before returning.
+</span><span class="">  590: 
 </span><span class="">  591: =back
 </span><span class="">  592: 
 </span><span class="">  593: The saved handler may be a coderef or a sub I&lt;name&gt;, as C&lt;%SIG&gt; allows
@@ -954,19 +944,19 @@ Approximate LCSAJ segments: 249<br>
 </span><span class="">  601: C&lt;$SIG{USR1}&gt;: if other code installed its own handler afterwards, that one
 </span><span class="">  602: is left in place, and if it chains to ours the signal still reaches the
 </span><span class="">  603: original handler.  Call C&lt;restore_signal_handlers()&gt; to put the saved handler
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  604: back immediately and unconditionally.
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  605: 
+</span><span class="">  604: back immediately and unconditionally.
+</span><span class="">  605: 
 </span><span class="">  606: Private keys (those whose names start with C&lt;_&gt;) are never overwritten during
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  607: reload, so internal bookkeeping is safe.
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  608: 
+</span><span class="">  607: reload, so internal bookkeeping is safe.
+</span><span class="">  608: 
 </span><span class="">  609: B&lt;Hot reload is not supported on Windows.&gt;
 </span><span class="">  610: 
 </span><span class="">  611: =head1 COMMON PITFALLS
 </span><span class="">  612: 
 </span><span class="">  613: =head2 Nested settings are merged; lists are replaced
 </span><span class="">  614: 
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  615: When two sources set the same key, what happens depends on the value:
-</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class="">  616: 
+</span><span class="">  615: When two sources set the same key, what happens depends on the value:
+</span><span class="">  616: 
 </span><span class="">  617: =over 4
 </span><span class="">  618: 
 </span><span class="">  619: =item * B&lt;Two hashes&gt; (nested settings) are merged key by key, at every level.
@@ -1059,8 +1049,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class="">  706: A config key named C&lt;_my_setting&gt; in your YAML file will be ignored at reload time.
 </span><span class="">  707: 
 </span><span class="">  708: =head2 The &#39;class&#39; key appears on objects created by instantiate()
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  709: 
-</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class="">  710: C&lt;instantiate()&gt; intentionally leaves the C&lt;class&gt; key in the hashref passed to
+</span><span class="">  709: 
+</span><span class="">  710: C&lt;instantiate()&gt; intentionally leaves the C&lt;class&gt; key in the hashref passed to
 </span><span class="">  711: C&lt;$class-E&lt;gt&gt;new()&gt; as a debugging aid.  Your object will have a C&lt;class&gt;
 </span><span class="">  712: attribute set to the class name:
 </span><span class="">  713: 
@@ -1171,11 +1161,11 @@ Approximate LCSAJ segments: 249<br>
 </span><span class="">  818: 
 </span><span class="">  819: =over 4
 </span><span class="">  820: 
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  821: =item * C&lt;config_file&gt; (string, optional) -- path to the primary YAML/JSON/conf file.
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  822: 
+</span><span class="">  821: =item * C&lt;config_file&gt; (string, optional) -- path to the primary YAML/JSON/conf file.
+</span><span class="">  822: 
 </span><span class="">  823: =item * C&lt;config_dirs&gt; (arrayref of strings, optional) -- additional directories to
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  824: search when C&lt;config_file&gt; is a bare filename with no directory component.  A
-</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class="">  825: directory that cannot be searched is skipped.  An empty list counts as none.
+</span><span class="">  824: search when C&lt;config_file&gt; is a bare filename with no directory component.  A
+</span><span class="">  825: directory that cannot be searched is skipped.  An empty list counts as none.
 </span><span class="">  826: 
 </span><span class="">  827: =item * C&lt;logger&gt; (various, optional) -- see L&lt;/Logging&gt;.
 </span><span class="">  828: 
@@ -1345,15 +1335,15 @@ Approximate LCSAJ segments: 249<br>
 </span><span class="">  992:         _config_file =&gt; {
 </span><span class="">  993:             type        =&gt; &#39;string&#39;,
 </span><span class="">  994:             optional    =&gt; 1,
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic.">  995:             description =&gt; &#39;Path of the primary config file that was loaded&#39;,
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="">  996:         },
+</span><span class="">  995:             description =&gt; &#39;Path of the primary config file that was loaded&#39;,
+</span><span class="">  996:         },
 </span><span class="">  997:         _config_files =&gt; {
 </span><span class="">  998:             type        =&gt; &#39;arrayref&#39;,
 </span><span class="">  999:             optional    =&gt; 1,
 </span><span class=""> 1000:             description =&gt; &#39;All config file paths that were loaded, in load order&#39;,
 </span><span class=""> 1001:         },
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1002:         _config_sections =&gt; {
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1003:             type        =&gt; &#39;arrayref&#39;,
+</span><span class=""> 1002:         _config_sections =&gt; {
+</span><span class=""> 1003:             type        =&gt; &#39;arrayref&#39;,
 </span><span class=""> 1004:             optional    =&gt; 1,
 </span><span class=""> 1005:             description =&gt; &#39;Section each file in _config_files was read with&#39;,
 </span><span class=""> 1006:         },
@@ -1361,8 +1351,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1008: 
 </span><span class=""> 1009: =cut
 </span><span class=""> 1010: 
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1011: sub configure {
-</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">1012 → 1062 → 1074</span></span> 1012: 	my $class  = $_[0];
+</span><span class=""> 1011: sub configure {
+</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">1012 → 1062 → 1074</span></span> 1012: 	my $class  = $_[0];
 </span><span class=""> 1013: 	my $params = $_[1] // {};	# caller&#39;s defaults; config file values override them
 </span><span class=""> 1014: 	my $caller_logger;	# stash for a concrete caller logger (see below)
 </span><span class=""> 1015: 
@@ -1415,8 +1405,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1062: 	foreach my $key (keys %$params) {
 </span><span class=""> 1063: 		next if $key eq &#39;logger&#39;;	# logger has its own path through _build_logger
 </span><span class=""> 1064: 		my $value = $params-&gt;{$key};
-</span><span class=""> 1065: 		if(ref($value) eq &#39;CODE&#39; || blessed($value)) {
-</span><span class=""> 1066: 			$stashed_values{$key} = delete $params-&gt;{$key};
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1065: 		if(ref($value) eq &#39;CODE&#39; || blessed($value)) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1066: 			$stashed_values{$key} = delete $params-&gt;{$key};
 </span><span class=""> 1067: 		}
 </span><span class=""> 1068: 	}
 </span><span class=""> 1069: 
@@ -1424,8 +1414,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1071: 	# merged with config, so it is set aside and always wins.  Previously only
 </span><span class=""> 1072: 	# arrayrefs were, and a site file such as ~/.conf/local.yaml could replace a
 </span><span class=""> 1073: 	# caller&#39;s explicit &#39;NULL&#39;.  A hashref is options, and merges like any config.
-</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">1074 → 1074 → 1078</span></span> 1074: 	if(defined($params-&gt;{&#39;logger&#39;}) &amp;&amp; ref($params-&gt;{&#39;logger&#39;}) ne &#39;HASH&#39;) {
-</span><span class=""> 1075: 		$caller_logger = delete $params-&gt;{&#39;logger&#39;};
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">1074 → 1074 → 1078</span></span> 1074: 	if(defined($params-&gt;{&#39;logger&#39;}) &amp;&amp; ref($params-&gt;{&#39;logger&#39;}) ne &#39;HASH&#39;) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1075: 		$caller_logger = delete $params-&gt;{&#39;logger&#39;};
 </span><span class=""> 1076: 	}
 </span><span class=""> 1077: 
 </span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">1078 → 1090 → 1105</span></span> 1078: 	my $original_class = $class;
@@ -1440,8 +1430,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1087: 	# config key.  The &quot;..&quot; guard blocks the traversal vector; direct absolute paths to
 </span><span class=""> 1088: 	# system files remain the caller&#39;s responsibility (document: config_file must be
 </span><span class=""> 1089: 	# developer-controlled, never raw user input).
-</span><span class=""> 1090: 	if(defined($config_file) &amp;&amp; _is_path_traversal($config_file)) {
-</span><span class=""> 1091: 		croak(&quot;$original_class: config_file contains path traversal sequences: $config_file&quot;);
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1090: 	if(defined($config_file) &amp;&amp; _is_path_traversal($config_file)) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1091: 		croak(&quot;$original_class: config_file contains path traversal sequences: $config_file&quot;);
 </span><span class=""> 1092: 	}
 </span><span class=""> 1093: 
 </span><span class=""> 1094: 	# _get_inheritance_chain returns [UNIVERSAL, ..., Base, Child] (base-first).
@@ -1461,23 +1451,23 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1108: 	my %tracked_files        = ();  # de-duplicates ancestor hits only
 </span><span class=""> 1109: 	my $primary_file;		# the path actually read for config_file, if any
 </span><span class=""> 1110: 
-</span><span class=""> 1111: 	if($config_file) {
-</span><span class=""> 1112: 		# Fail early with a locale-correct OS error string.  -r only checks mode
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1111: 	if($config_file) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1112: 		# Fail early with a locale-correct OS error string.  -r only checks mode
 </span><span class=""> 1113: 		# bits on a file that exists and sets no errno, so the message used to
 </span><span class=""> 1114: 		# show whatever stale $! happened to hold.  Name the cause ourselves:
 </span><span class=""> 1115: 		# -e sets ENOENT for a missing file; an existing one is EACCES.
 </span><span class=""> 1116: 		# An empty config_dirs searches nowhere, so it counts as none: without
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1117: 		# this, config_dirs =&gt; [] silently loaded nothing instead of croaking
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1118: 		if(!($config_dirs &amp;&amp; @{$config_dirs}) &amp;&amp; !-r $config_file) {
-</span><span class=""> 1119: 			$! = POSIX::EACCES() if -e $config_file;
+</span><span class=""> 1117: 		# this, config_dirs =&gt; [] silently loaded nothing instead of croaking
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1118: 		if(!($config_dirs &amp;&amp; @{$config_dirs}) &amp;&amp; !-r $config_file) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1119: 			$! = POSIX::EACCES() if -e $config_file;
 </span><span class=""> 1120: 			croak(&quot;$original_class: &quot;, $config_file, &quot;: $!&quot;);
 </span><span class=""> 1121: 		}
 </span><span class=""> 1122: 
 </span><span class=""> 1123: 		foreach my $ancestor_class (reverse @inheritance_chain) {
 </span><span class=""> 1124: 			my $ancestor_config_file = _find_class_config_file(
 </span><span class=""> 1125: 				$ancestor_class,
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1126: 				$config_file,
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1127: 				$config_dirs
+</span><span class=""> 1126: 				$config_file,
+</span><span class=""> 1127: 				$config_dirs
 </span><span class=""> 1128: 			);
 </span><span class=""> 1129: 
 </span><span class=""> 1130: 			# Primary file is added separately at the end (highest priority)
@@ -1485,8 +1475,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1132: 
 </span><span class=""> 1133: 			# -r is not redundant with the -r test inside _find_class_config_file:
 </span><span class=""> 1134: 			# that result is cached, and the file may have gone since
-</span><span class=""> 1135: 			if($ancestor_config_file &amp;&amp; -r $ancestor_config_file &amp;&amp; !$tracked_files{$ancestor_config_file}) {
-</span><span class=""> 1136: 				unshift @config_files_to_load, { file =&gt; $ancestor_config_file, class =&gt; $ancestor_class };
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1135: 			if($ancestor_config_file &amp;&amp; -r $ancestor_config_file &amp;&amp; !$tracked_files{$ancestor_config_file}) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1136: 				unshift @config_files_to_load, { file =&gt; $ancestor_config_file, class =&gt; $ancestor_class };
 </span><span class=""> 1137: 				# The class&#39;s own file stands in as the primary (e.g. config_file
 </span><span class=""> 1138: 				# found only via config_dirs); a readable config_file below overrides it
 </span><span class=""> 1139: 				$primary_file = $ancestor_config_file if $ancestor_class eq $original_class;
@@ -1500,18 +1490,18 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1147: 		# Premise 2: %tracked_files is only written inside that loop.
 </span><span class=""> 1148: 		# Conclusion: $config_file is never in %tracked_files, so only
 </span><span class=""> 1149: 		#             readability needs testing here.
-</span><span class=""> 1150: 		if(-r $config_file) {
-</span><span class=""> 1151: 			push @config_files_to_load, { file =&gt; $config_file, class =&gt; $original_class };
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1150: 		if(-r $config_file) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1151: 			push @config_files_to_load, { file =&gt; $config_file, class =&gt; $original_class };
 </span><span class=""> 1152: 			$primary_file = $config_file;
 </span><span class=""> 1153: 			$_config_file_stats{$config_file} = stat($config_file)
 </span><span class=""> 1154: 				if -f $config_file;
 </span><span class=""> 1155: 		}
 </span><span class=""> 1156: 
-</span><span class=""> 1157: 		if(!scalar(@config_files_to_load)) {
-</span><span class=""> 1158: 			foreach my $dir (@{$config_dirs}) {
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1157: 		if(!scalar(@config_files_to_load)) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1158: 			foreach my $dir (@{$config_dirs}) {
 </span><span class=""> 1159: 				my $candidate = File::Spec-&gt;catfile($dir, $config_file);
-</span><span class=""> 1160: 				if(-r $candidate) {
-</span><span class=""> 1161: 					push @config_files_to_load, { file =&gt; $candidate, class =&gt; $original_class };
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1160: 				if(-r $candidate) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1161: 					push @config_files_to_load, { file =&gt; $candidate, class =&gt; $original_class };
 </span><span class=""> 1162: 					$primary_file = $candidate;
 </span><span class=""> 1163: 					# Track it so hot reload notices edits; without this a file found
 </span><span class=""> 1164: 					# only through config_dirs was never watched
@@ -1522,8 +1512,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1169: 		}
 </span><span class=""> 1170: 	}
 </span><span class=""> 1171: 
-</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">1172 → 1172 → 1268</span></span> 1172: 	if(@config_files_to_load) {
-</span><span class=""> 1173: 		# Already base-first: see the note above the discovery loop
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">1172 → 1172 → 1268</span></span> 1172: 	if(@config_files_to_load) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1173: 		# Already base-first: see the note above the discovery loop
 </span><span class=""> 1174: 		my $merged_params = { %$params };
 </span><span class=""> 1175: 
 </span><span class=""> 1176: 		foreach my $config_info (@config_files_to_load) {
@@ -1531,31 +1521,31 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1178: 			my $cfg_class   = $config_info-&gt;{class};
 </span><span class=""> 1179: 
 </span><span class=""> 1180: 			# Refuse an oversized file before any parser sees it
-</span><span class=""> 1181: 			if(my $size = _config_too_large($cfg_file)) {
-</span><span class=""> 1182: 				croak(&quot;$original_class: $cfg_file: config file is too large ($size bytes; the limit is $MAX_CONFIG_FILE_SIZE bytes)&quot;);
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1181: 			if(my $size = _config_too_large($cfg_file)) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1182: 				croak(&quot;$original_class: $cfg_file: config file is too large ($size bytes; the limit is $MAX_CONFIG_FILE_SIZE bytes)&quot;);
 </span><span class=""> 1183: 			}
 </span><span class=""> 1184: 			my $section_name = $cfg_class;
 </span><span class=""> 1185: 			$section_name =~ s/::/__/g;
 </span><span class=""> 1186: 
 </span><span class=""> 1187: 			# Opt-in cache: a valid entry replaces the whole parse below
 </span><span class=""> 1188: 			my $cache_key;
-</span><span class=""> 1189: 			if($cache) {
-</span><span class=""> 1190: 				$cache_key = _cache_key($cfg_file, $section_name);
-</span><span class=""> 1191: 				if(my $hit = _cache_fetch($cache, $cache_key)) {
-</span><span class=""> 1192: 					$merged_params = _deep_merge($merged_params, $hit);
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1189: 			if($cache) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1190: 				$cache_key = _cache_key($cfg_file, $section_name);
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1191: 				if(my $hit = _cache_fetch($cache, $cache_key)) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1192: 					$merged_params = _deep_merge($merged_params, $hit);
 </span><span class=""> 1193: 					next;
 </span><span class=""> 1194: 				}
 </span><span class=""> 1195: 			}
 </span><span class=""> 1196: 
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1197: 			# Load only the specific file; do not re-pass config_dirs to avoid
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1198: 			# re-scanning directories and picking up the wrong file for this class.
+</span><span class=""> 1197: 			# Load only the specific file; do not re-pass config_dirs to avoid
+</span><span class=""> 1198: 			# re-scanning directories and picking up the wrong file for this class.
 </span><span class=""> 1199: 			my $config = Config::Abstraction-&gt;new(
 </span><span class=""> 1200: 				config_file =&gt; $cfg_file,
 </span><span class=""> 1201: 				env_prefix  =&gt; &quot;${section_name}__&quot;
 </span><span class=""> 1202: 			);
 </span><span class=""> 1203: 
-</span><span class=""> 1204: 			if(!$config) {
-</span><span class=""> 1205: 				carp(&quot;Warning: Can&#39;t load configuration from $cfg_file: $@&quot;) if $@;
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1204: 			if(!$config) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1205: 				carp(&quot;Warning: Can&#39;t load configuration from $cfg_file: $@&quot;) if $@;
 </span><span class=""> 1206: 			} elsif(my $this_config = _section_settings($config, $section_name, {})) {
 </span><span class=""> 1207: 				# Only successful reads are cached; a failure is retried next time
 </span><span class=""> 1208: 				_cache_store($cache, $cache_key, $config, $this_config) if $cache;
@@ -1587,9 +1577,9 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1234: 			$section_name =~ s/::/__/g;
 </span><span class=""> 1235: 
 </span><span class=""> 1236: 			my $ancestor_env_config = Config::Abstraction-&gt;new(env_prefix =&gt; &quot;${section_name}__&quot;);
-</span><span class=""> 1237: 			if($ancestor_env_config) {
-</span><span class=""> 1238: 				if(my $ancestor_config = _section_settings($ancestor_env_config, $section_name, {})) {
-</span><span class=""> 1239: 					$merged_config = _deep_merge($merged_config, $ancestor_config);
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1237: 			if($ancestor_env_config) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1238: 				if(my $ancestor_config = _section_settings($ancestor_env_config, $section_name, {})) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1239: 					$merged_config = _deep_merge($merged_config, $ancestor_config);
 </span><span class=""> 1240: 				}
 </span><span class=""> 1241: 			}
 </span><span class=""> 1242: 		}
@@ -1606,8 +1596,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1253: 		# before any filesystem probe, so the two guards stay in sync.
 </span><span class=""> 1254: 		# Exploit: ClassName__config_path=../../etc/shadow causes the hot-reload watcher
 </span><span class=""> 1255: 		# to stat() and track an arbitrary system file, leaking mtime changes via SIGUSR1.
-</span><span class=""> 1256: 		if($params-&gt;{config_path}) {
-</span><span class=""> 1257: 			croak(__PACKAGE__, &#39;: config_path contains path traversal sequences: &#39;,
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1256: 		if($params-&gt;{config_path}) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1257: 			croak(__PACKAGE__, &#39;: config_path contains path traversal sequences: &#39;,
 </span><span class=""> 1258: 				$params-&gt;{config_path})
 </span><span class=""> 1259: 				if _is_path_traversal($params-&gt;{config_path});
 </span><span class=""> 1260: 			$_config_file_stats{ $params-&gt;{config_path} } = stat($params-&gt;{config_path})
@@ -1636,8 +1626,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1283: 	# _config_sections runs parallel to _config_files: the section each file was
 </span><span class=""> 1284: 	# read with, so a hot reload can re-merge every file exactly as here.  Both
 </span><span class=""> 1285: 	# are set together, or not at all, so the two lists always line up.
-</span><span class=""> 1286: 	if(@config_files_to_load &amp;&amp; !exists($params-&gt;{_config_files})) {
-</span><span class=""> 1287: 		$params-&gt;{_config_files}    = [ map { $_-&gt;{file} } @config_files_to_load ];
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1286: 	if(@config_files_to_load &amp;&amp; !exists($params-&gt;{_config_files})) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1287: 		$params-&gt;{_config_files}    = [ map { $_-&gt;{file} } @config_files_to_load ];
 </span><span class=""> 1288: 		$params-&gt;{_config_sections} = [ map { $_-&gt;{class} =~ s/::/__/gr } @config_files_to_load ];
 </span><span class=""> 1289: 	}
 </span><span class=""> 1290: 
@@ -1645,8 +1635,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1292: 	# nothing, so no &quot;if %stashed_values&quot; guard is needed.
 </span><span class=""> 1293: 	@{$params}{ keys %stashed_values } = values %stashed_values;
 </span><span class=""> 1294: 
-</span><span class=""> 1295: 	return Return::Set::set_return($params, { &#39;type&#39; =&gt; &#39;hashref&#39; });
-</span><span class=""> 1296: }
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1295: 	return Return::Set::set_return($params, { &#39;type&#39; =&gt; &#39;hashref&#39; });
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 1296: }
 </span><span class=""> 1297: 
 </span><span class=""> 1298: =head2 instantiate(%params)
 </span><span class=""> 1299: 
@@ -1671,26 +1661,26 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1318: 
 </span><span class=""> 1319: Passed through to C&lt;configure()&gt; as C&lt;\%params&gt;.  See L&lt;/configure($class, \%params)&gt;
 </span><span class=""> 1320: for the full list.
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1321: 
-</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 1322: =back
+</span><span class=""> 1321: 
+</span><span class=""> 1322: =back
 </span><span class=""> 1323: 
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1324: =head3 Returns
-</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 1325: 
+</span><span class=""> 1324: =head3 Returns
+</span><span class=""> 1325: 
 </span><span class=""> 1326: A blessed object of type C&lt;$class&gt;, or whatever C&lt;$class-E&lt;gt&gt;new(...)&gt;
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1327: returned if it was not a blessed reference (for example C&lt;undef&gt; from a
-</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 1328: constructor that signals failure that way).  Such a value is returned as-is
+</span><span class=""> 1327: returned if it was not a blessed reference (for example C&lt;undef&gt; from a
+</span><span class=""> 1328: constructor that signals failure that way).  Such a value is returned as-is
 </span><span class=""> 1329: and is never registered for hot reload.
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1330: 
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1331: B&lt;Note:&gt; The returned object&#39;s hash will contain a C&lt;class&gt; key holding the class name.
-</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 1332: This is intentional -- it is left in the hash as a debugging aid so you can always
+</span><span class=""> 1330: 
+</span><span class=""> 1331: B&lt;Note:&gt; The returned object&#39;s hash will contain a C&lt;class&gt; key holding the class name.
+</span><span class=""> 1332: This is intentional -- it is left in the hash as a debugging aid so you can always
 </span><span class=""> 1333: see which class an object came from.  Do not depend on its absence.
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1334: 
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1335: =head3 Side Effects
-</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 1336: 
+</span><span class=""> 1334: 
+</span><span class=""> 1335: =head3 Side Effects
+</span><span class=""> 1336: 
 </span><span class=""> 1337: =over 4
 </span><span class=""> 1338: 
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1339: =item * Calls C&lt;configure($class, \%params)&gt; -- see its side effects.
-</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 1340: 
+</span><span class=""> 1339: =item * Calls C&lt;configure($class, \%params)&gt; -- see its side effects.
+</span><span class=""> 1340: 
 </span><span class=""> 1341: =item * Calls C&lt;$class-E&lt;gt&gt;new(\%merged_params)&gt;.
 </span><span class=""> 1342: 
 </span><span class=""> 1343: =item * If the config produced a C&lt;_config_file&gt; and C&lt;new()&gt; returned a blessed
@@ -1707,8 +1697,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1354: 
 </span><span class=""> 1355: =item * C&lt;Usage: Params::Get-E&lt;gt&gt;Object::Configure::instantiate(class =E&lt;gt&gt; $val)&gt; --
 </span><span class=""> 1356: C&lt;instantiate()&gt; was called with no arguments at all.  This message comes from
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1357: L&lt;Params::Get&gt;.  (With other arguments but no C&lt;class&gt;, the C&lt;configure()&gt;
-</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 1358: message about the missing class is given instead.)
+</span><span class=""> 1357: L&lt;Params::Get&gt;.  (With other arguments but no C&lt;class&gt;, the C&lt;configure()&gt;
+</span><span class=""> 1358: message about the missing class is given instead.)
 </span><span class=""> 1359: 
 </span><span class=""> 1360: =item * Any exception thrown by C&lt;$class-E&lt;gt&gt;new(...)&gt; propagates unchanged.
 </span><span class=""> 1361: 
@@ -1719,8 +1709,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1366:     use Object::Configure;
 </span><span class=""> 1367: 
 </span><span class=""> 1368:     my $ua = Object::Configure::instantiate(
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1369:         class       =&gt; &#39;LWP::UserAgent&#39;,
-</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 1370:         config_file =&gt; &#39;lwp.yml&#39;,
+</span><span class=""> 1369:         class       =&gt; &#39;LWP::UserAgent&#39;,
+</span><span class=""> 1370:         config_file =&gt; &#39;lwp.yml&#39;,
 </span><span class=""> 1371:         config_dirs =&gt; [&#39;/etc/myapp&#39;],
 </span><span class=""> 1372:         timeout     =&gt; 30,
 </span><span class=""> 1373:     );
@@ -1740,8 +1730,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1387: All other keys are passed to C&lt;configure()&gt;; see L&lt;/Keys of $params&gt;.
 </span><span class=""> 1388: 
 </span><span class=""> 1389: =head4 Output
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1390: 
-</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 1391:     type        =&gt; &#39;object&#39;,
+</span><span class=""> 1390: 
+</span><span class=""> 1391:     type        =&gt; &#39;object&#39;,
 </span><span class=""> 1392:     description =&gt; &#39;Blessed instance of $class, with class key present in hash; &#39;
 </span><span class=""> 1393:                  . &#39;otherwise the non-blessed value new() returned, unregistered&#39;,
 </span><span class=""> 1394:     notes       =&gt; &#39;class key intentionally left in hash as a debugging aid&#39;,
@@ -1763,14 +1753,14 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1410: 	$params = configure($class, $params);
 </span><span class=""> 1411: 
 </span><span class=""> 1412: 	my $obj = $class-&gt;new($params);
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1413: 
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1414: 	# A constructor may signal failure by returning undef (or return an
+</span><span class=""> 1413: 
+</span><span class=""> 1414: 	# A constructor may signal failure by returning undef (or return an
 </span><span class=""> 1415: 	# unblessed ref); hand that back rather than dying in register_object()
 </span><span class=""> 1416: 	# with an internal usage message that hides the real failure
 </span><span class=""> 1417: 	register_object($class, $obj) if $params-&gt;{_config_file} &amp;&amp; blessed($obj);
 </span><span class=""> 1418: 
 </span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1419: 	return $obj;
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1420: }
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 1420: }
 </span><span class=""> 1421: 
 </span><span class=""> 1422: =head1 HOT RELOAD FEATURES
 </span><span class=""> 1423: 
@@ -1781,8 +1771,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1428: then have their configuration reloaded automatically.
 </span><span class=""> 1429: 
 </span><span class=""> 1430: B&lt;UNIX only.&gt;  On Windows this function is a silent no-op (SIGUSR1 does not exist): it
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1431: forks nothing and returns empty.
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1432: 
+</span><span class=""> 1431: forks nothing and returns empty.
+</span><span class=""> 1432: 
 </span><span class=""> 1433: =head3 Arguments
 </span><span class=""> 1434: 
 </span><span class=""> 1435: Takes a flat hash.  All keys are optional.
@@ -1812,12 +1802,12 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1459: forking again).
 </span><span class=""> 1460: 
 </span><span class=""> 1461: =head3 Side Effects
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1462: 
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1463: =over 4
+</span><span class=""> 1462: 
+</span><span class=""> 1463: =over 4
 </span><span class=""> 1464: 
 </span><span class=""> 1465: =item * Installs Object::Configure&#39;s C&lt;SIGUSR1&gt; handler, if
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1466: C&lt;register_object()&gt; has not already done so (see
-</span><p> <b> Mutants (Total: 4, Killed: 4, Survived: 0)</b><p><span class=""> 1467: L&lt;/register_object($class, $obj)&gt;), so the watcher&#39;s signals are always
+</span><span class=""> 1466: C&lt;register_object()&gt; has not already done so (see
+</span><span class=""> 1467: L&lt;/register_object($class, $obj)&gt;), so the watcher&#39;s signals are always
 </span><span class=""> 1468: handled.
 </span><span class=""> 1469: 
 </span><span class=""> 1470: =item * Forks a child process.
@@ -1826,15 +1816,9 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1473: parent when a file&#39;s modification time, size or inode changes, or the file
 </span><span class=""> 1474: appears or disappears.
 </span><span class=""> 1475: 
-</span><span class="survived-1 tooltip" data-tooltip="Mutation survived. Add targeted tests to validate this branch."> 1476: =item * The child exits by itself within one C&lt;interval&gt; if the parent dies
-</span>
-					<details class="mutant-details">
-					<summary>Mutants (Total: 1, Killed: 0, Survived: 1)</summary>
-					<ul>
-				<li><b>COND_INV_1476_3: Invert condition if to unless</b><br>MEDIUM: Add tests asserting both true and false outcomes
-</li></ul></details>
-<span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1477: without stopping it (for example through C&lt;POSIX::_exit&gt; or C&lt;SIGKILL&gt;), so
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1478: it never signals whatever process adopts it.
+</span><span class=""> 1476: =item * The child exits by itself within one C&lt;interval&gt; if the parent dies
+</span><span class=""> 1477: without stopping it (for example through C&lt;POSIX::_exit&gt; or C&lt;SIGKILL&gt;), so
+</span><span class=""> 1478: it never signals whatever process adopts it.
 </span><span class=""> 1479: 
 </span><span class=""> 1480: =item * The child is ended at once by C&lt;SIGTERM&gt; or C&lt;SIGINT&gt; (their default
 </span><span class=""> 1481: action, set before either can reach it), so C&lt;disable_hot_reload()&gt; does not
@@ -1857,8 +1841,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1498: 
 </span><span class=""> 1499: =back
 </span><span class=""> 1500: 
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1501: =head3 Usage Example
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1502: 
+</span><span class=""> 1501: =head3 Usage Example
+</span><span class=""> 1502: 
 </span><span class=""> 1503:     Object::Configure::enable_hot_reload(
 </span><span class=""> 1504:         interval =&gt; 5,
 </span><span class=""> 1505:         callback =&gt; sub { warn &quot;Config reloaded at &quot; . localtime . &quot;\n&quot; },
@@ -1870,8 +1854,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1511: 
 </span><span class=""> 1512: =head4 Input
 </span><span class=""> 1513: 
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1514:     {
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1515:         interval =&gt; {
+</span><span class=""> 1514:     {
+</span><span class=""> 1515:         interval =&gt; {
 </span><span class=""> 1516:             type        =&gt; &#39;integer&#39;,
 </span><span class=""> 1517:             optional    =&gt; 1,
 </span><span class=""> 1518:             default     =&gt; 10,
@@ -1881,21 +1865,15 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1522:         callback =&gt; {
 </span><span class=""> 1523:             type        =&gt; &#39;coderef&#39;,
 </span><span class=""> 1524:             optional    =&gt; 1,
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1525:             description =&gt; &#39;Called in parent after each reload&#39;,
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1526:         },
+</span><span class=""> 1525:             description =&gt; &#39;Called in parent after each reload&#39;,
+</span><span class=""> 1526:         },
 </span><span class=""> 1527:     }
 </span><span class=""> 1528: 
 </span><span class=""> 1529: =head4 Output
 </span><span class=""> 1530: 
 </span><span class=""> 1531:     type        =&gt; &#39;integer&#39;,
-</span><span class="survived-1 tooltip" data-tooltip="Mutation survived. Add targeted tests to validate this branch."> 1532:     optional    =&gt; 1,
-</span>
-					<details class="mutant-details">
-					<summary>Mutants (Total: 1, Killed: 0, Survived: 1)</summary>
-					<ul>
-				<li><b>COND_INV_1532_5: Invert condition if to unless</b><br>MEDIUM: Add tests asserting both true and false outcomes
-</li></ul></details>
-<span class=""> 1533:     min         =&gt; 2,
+</span><span class=""> 1532:     optional    =&gt; 1,
+</span><span class=""> 1533:     min         =&gt; 2,
 </span><span class=""> 1534:     description =&gt; &#39;PID of the watcher child; undef/empty if hot reload was &#39;
 </span><span class=""> 1535:                  . &#39;already active, or on Windows&#39;,
 </span><span class=""> 1536: 
@@ -1908,8 +1886,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1543: 	# is not silently replaced.  Then guard: a zero or negative interval would make
 </span><span class=""> 1544: 	# the child busy-loop, consuming 100% CPU (internal DoS vector).
 </span><span class=""> 1545: 	my $interval = $params{interval} // $DEFAULT_INTERVAL;
-</span><span class=""> 1546: 	$interval    = $DEFAULT_INTERVAL unless $interval &gt; 0;
-</span><span class=""> 1547: 	my $callback = $params{callback};
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1546: 	$interval    = $DEFAULT_INTERVAL unless $interval &gt; 0;
+</span><p> <b> Mutants (Total: 3, Killed: 3, Survived: 0)</b><p><span class=""> 1547: 	my $callback = $params{callback};
 </span><span class=""> 1548: 
 </span><span class=""> 1549: 	# The callback is invoked from the SIGUSR1 handler; a non-coderef would only
 </span><span class=""> 1550: 	# fail there, asynchronously and far from the mistake, so reject it now.
@@ -1936,18 +1914,18 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1571: 	# Captured before the fork: the child cannot learn it reliably later
 </span><span class=""> 1572: 	my $parent_pid = $$;
 </span><span class=""> 1573: 
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1574: 	# Hold back SIGTERM and SIGINT until the child has set them to their
-</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1575: 	# default action (see _run_config_watcher); the parent&#39;s mask is put
-</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 1576: 	# back straight after the fork
+</span><span class=""> 1574: 	# Hold back SIGTERM and SIGINT until the child has set them to their
+</span><span class=""> 1575: 	# default action (see _run_config_watcher); the parent&#39;s mask is put
+</span><span class=""> 1576: 	# back straight after the fork
 </span><span class=""> 1577: 	my $saved_mask = POSIX::SigSet-&gt;new();
 </span><span class=""> 1578: 	POSIX::sigprocmask(POSIX::SIG_BLOCK(), _stop_signals(), $saved_mask);
 </span><span class=""> 1579: 
-</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1580: 	my $pid = fork();
-</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1581: 	my $fork_error = $!;	# before sigprocmask can change it
+</span><span class=""> 1580: 	my $pid = fork();
+</span><span class=""> 1581: 	my $fork_error = $!;	# before sigprocmask can change it
 </span><span class=""> 1582: 	POSIX::sigprocmask(POSIX::SIG_SETMASK(), $saved_mask) if $pid || !defined($pid);
 </span><span class=""> 1583: 
-</span><span class=""> 1584: 	if($pid) {
-</span><span class=""> 1585: 		$_config_watchers{pid}      = $pid;
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1584: 	if($pid) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1585: 		$_config_watchers{pid}      = $pid;
 </span><span class=""> 1586: 		$_config_watchers{callback} = $callback;
 </span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1587: 		return $pid;
 </span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 1588: 	} elsif(defined $pid) {
@@ -2175,16 +2153,16 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1810: 		@$objects = grep { defined $$_ } @$objects;	# prune garbage-collected weak refs (check referent, not the ref-to-scalar itself)
 </span><span class=""> 1811: 
 </span><span class=""> 1812: 		foreach my $obj_ref (@$objects) {
-</span><span class=""> 1813: 			if(my $obj = $$obj_ref) {
-</span><span class=""> 1814: 				# Protect the caller&#39;s $@ from being clobbered by our internal eval blocks.
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1813: 			if(my $obj = $$obj_ref) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1814: 				# Protect the caller&#39;s $@ from being clobbered by our internal eval blocks.
 </span><span class=""> 1815: 				local $@;
 </span><span class=""> 1816: 				eval {
 </span><span class=""> 1817: 					# Only count objects that actually had a config file to re-read,
 </span><span class=""> 1818: 					# so the return value matches its documented meaning
 </span><span class=""> 1819: 					$reloaded_count++ if _reload_object_config($obj, \%pass);
 </span><span class=""> 1820: 				};
-</span><span class=""> 1821: 				if($@) {
-</span><span class=""> 1822: 					carp(&quot;Failed to reload config for object: $@&quot;);
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1821: 				if($@) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 1822: 					carp(&quot;Failed to reload config for object: $@&quot;);
 </span><span class=""> 1823: 				}
 </span><span class=""> 1824: 			}
 </span><span class=""> 1825: 		}
@@ -2195,8 +2173,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1830: 	# A parser that no live object asked for in this pass is no longer needed
 </span><span class=""> 1831: 	delete @_config_sources{ grep { !$pass{$_} } keys %_config_sources };
 </span><span class=""> 1832: 
-</span><span class=""> 1833: 	return $reloaded_count;
-</span><span class=""> 1834: }
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1833: 	return $reloaded_count;
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 1834: }
 </span><span class=""> 1835: 
 </span><span class=""> 1836: =head2 register_object($class, $obj)
 </span><span class=""> 1837: 
@@ -2344,11 +2322,40 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 1979: 	# request, say) and never receives SIGUSR1 kept a dead entry for every
 </span><span class=""> 1980: 	# object it ever made: reload_config() was the only clean-up.  Pruning
 </span><span class=""> 1981: 	# when the list doubles costs O(1) amortised per call.
-</span><span class=""> 1982: 	if(@{$list} &gt;= ($_registry_prune_at{$class} // $REGISTRY_PRUNE_MIN)) {
-</span><span class=""> 1983: 		@{$list} = grep { defined $$_ } @{$list};
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 1982: 	if(@{$list} &gt;= ($_registry_prune_at{$class} // $REGISTRY_PRUNE_MIN)) {
+</span><p> <b> Mutants (Total: 4, Killed: 4, Survived: 0)</b><p><span class=""> 1983: 		@{$list} = grep { defined $$_ } @{$list};
 </span><span class=""> 1984: 		my $next = 2 * @{$list};
-</span><span class=""> 1985: 		$_registry_prune_at{$class} = ($next &gt; $REGISTRY_PRUNE_MIN) ? $next : $REGISTRY_PRUNE_MIN;
-</span><span class=""> 1986: 	}
+</span><span class="survived-3 tooltip" data-tooltip="Boundary mutation survived. Add tests around edge values (e.g. min, max, off-by-one)."> 1985: 		$_registry_prune_at{$class} = ($next &gt; $REGISTRY_PRUNE_MIN) ? $next : $REGISTRY_PRUNE_MIN;
+</span>
+					<details class="mutant-details">
+					<summary>Mutants (Total: 3, Killed: 0, Survived: 3)</summary>
+					<ul>
+				<li><b>NUM_BOUNDARY_1985_40_&lt;: Numeric boundary flip &gt; to &lt;</b><br>HIGH: Likely missing edge-case test (boundary value)
+
+								<div class="suggested-test">
+								<div class="suggest-label">🧪 Suggested Test</div>
+								<pre># Boundary test suggestion
+is( func(VALUE_AT_BOUNDARY), EXPECTED, &#39;Test boundary behaviour&#39; );
+</pre>
+								</div>
+							</li><li><b>NUM_BOUNDARY_1985_40_&gt;=: Numeric boundary flip &gt; to &gt;=</b><br>HIGH: Likely missing edge-case test (boundary value)
+
+								<div class="suggested-test">
+								<div class="suggest-label">🧪 Suggested Test</div>
+								<pre># Boundary test suggestion
+is( func(VALUE_AT_BOUNDARY), EXPECTED, &#39;Test boundary behaviour&#39; );
+</pre>
+								</div>
+							</li><li><b>NUM_BOUNDARY_1985_40_&lt;=: Numeric boundary flip &gt; to &lt;=</b><br>HIGH: Likely missing edge-case test (boundary value)
+
+								<div class="suggested-test">
+								<div class="suggest-label">🧪 Suggested Test</div>
+								<pre># Boundary test suggestion
+is( func(VALUE_AT_BOUNDARY), EXPECTED, &#39;Test boundary behaviour&#39; );
+</pre>
+								</div>
+							</li></ul></details>
+<span class=""> 1986: 	}
 </span><span class=""> 1987: 
 </span><span class=""> 1988: 	_install_usr1_handler();
 </span><span class=""> 1989: 
@@ -2415,8 +2422,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2050: 	# watcher goes first; with nothing running this does nothing.
 </span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">2051 → 2053 → 2059</span></span> 2051: 	disable_hot_reload() if %_config_watchers;
 </span><span class=""> 2052: 
-</span><span class=""> 2053: 	if(defined $_original_usr1_handler) {
-</span><span class=""> 2054: 		$SIG{USR1} = $_original_usr1_handler unless $^O eq $OS_WINDOWS;
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2053: 	if(defined $_original_usr1_handler) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 2054: 		$SIG{USR1} = $_original_usr1_handler unless $^O eq $OS_WINDOWS;
 </span><span class=""> 2055: 		$_original_usr1_handler = undef;
 </span><span class=""> 2056: 	}
 </span><span class=""> 2057: 
@@ -2523,8 +2530,29 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2158: 
 </span><span class=""> 2159: 	$_original_usr1_handler = $SIG{USR1} || $SIG_DEFAULT;
 </span><span class=""> 2160: 
-</span><span class=""> 2161: 	return 0 if($^O eq $OS_WINDOWS);
-</span><span class=""> 2162: 
+</span><span class="survived-2 tooltip" data-tooltip="Boolean logic mutation survived. Add tests covering both true and false paths. Return value mutation survived. Add tests asserting exact return values."> 2161: 	return 0 if($^O eq $OS_WINDOWS);
+</span>
+					<details class="mutant-details">
+					<summary>Mutants (Total: 2, Killed: 0, Survived: 2)</summary>
+					<ul>
+				<li><b>BOOL_NEGATE_2161_2: Negate boolean return expression</b><br>MEDIUM: Add tests asserting both true and false outcomes
+
+								<div class="suggested-test">
+								<div class="suggest-label">🧪 Suggested Test</div>
+								<pre># Boolean branch test suggestion
+ok( !func(INPUT), &#39;Verify boolean branch behaviour&#39; );
+</pre>
+								</div>
+							</li><li><b>RETURN_UNDEF_2161_2: Replace return expression with undef</b><br>LOW: Mutation survived, but impact may be minor
+
+								<div class="suggested-test">
+								<div class="suggest-label">🧪 Suggested Test</div>
+								<pre># Return value assertion
+is( func(INPUT), EXPECTED, &#39;Verify correct return value&#39; );
+</pre>
+								</div>
+							</li></ul></details>
+<span class=""> 2162: 
 </span><span class=""> 2163: 	# Daisy chain: our work runs first, then the handler that was there
 </span><span class=""> 2164: 	# before us.  Neither our reload nor the callback may stop the chain:
 </span><span class=""> 2165: 	#   Premise 1: anything that dies inside the handler is caught here.
@@ -2539,8 +2567,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2174: 		}
 </span><span class=""> 2175: 		# A dying callback must not escape the signal handler: it would
 </span><span class=""> 2176: 		# surface at whatever statement the program happened to be running
-</span><span class=""> 2177: 		if(my $cb = $_config_watchers{callback}) {
-</span><span class=""> 2178: 			local $@;
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2177: 		if(my $cb = $_config_watchers{callback}) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 2178: 			local $@;
 </span><span class=""> 2179: 			eval { $cb-&gt;(); 1 }
 </span><span class=""> 2180: 				or carp(__PACKAGE__, &#39;: hot reload callback failed: &#39;, $@);
 </span><span class=""> 2181: 		}
@@ -2559,16 +2587,37 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2194: 	# leaves ours in place
 </span><span class=""> 2195: 	$_usr1_guard = Object::Configure::_Usr1Chain-&gt;new($handler, $previous);
 </span><span class=""> 2196: 
-</span><span class=""> 2197: 	return 1;
-</span><span class=""> 2198: }
+</span><span class="survived-2 tooltip" data-tooltip="Return value mutation survived. Add tests asserting exact return values. Boolean logic mutation survived. Add tests covering both true and false paths."> 2197: 	return 1;
+</span>
+					<details class="mutant-details">
+					<summary>Mutants (Total: 2, Killed: 0, Survived: 2)</summary>
+					<ul>
+				<li><b>BOOL_NEGATE_2197_2: Negate boolean return expression</b><br>MEDIUM: Add tests asserting both true and false outcomes
+
+								<div class="suggested-test">
+								<div class="suggest-label">🧪 Suggested Test</div>
+								<pre># Boolean branch test suggestion
+ok( !func(INPUT), &#39;Verify boolean branch behaviour&#39; );
+</pre>
+								</div>
+							</li><li><b>RETURN_UNDEF_2197_2: Replace return expression with undef</b><br>LOW: Mutation survived, but impact may be minor
+
+								<div class="suggested-test">
+								<div class="suggest-label">🧪 Suggested Test</div>
+								<pre># Return value assertion
+is( func(INPUT), EXPECTED, &#39;Verify correct return value&#39; );
+</pre>
+								</div>
+							</li></ul></details>
+<span class=""> 2198: }
 </span><span class=""> 2199: 
 </span><span class=""> 2200: # Purpose:   The signals that stop the watcher, as a POSIX::SigSet.
 </span><span class=""> 2201: # Entry:     None.
 </span><span class=""> 2202: # Exit:      Returns a new SigSet holding SIGTERM and SIGINT.
 </span><span class=""> 2203: # Side:      None.
 </span><span class=""> 2204: sub _stop_signals {
-</span><span class=""> 2205: 	return POSIX::SigSet-&gt;new(POSIX::SIGTERM(), POSIX::SIGINT());
-</span><span class=""> 2206: }
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2205: 	return POSIX::SigSet-&gt;new(POSIX::SIGTERM(), POSIX::SIGINT());
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2206: }
 </span><span class=""> 2207: 
 </span><span class=""> 2208: # Purpose:   Call the SIGUSR1 handler that was installed before ours.
 </span><span class=""> 2209: # Entry:     $previous is what $SIG{USR1} held then: a coderef, &#39;DEFAULT&#39;,
@@ -2584,16 +2633,16 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2219: 	my ($previous, @args) = @_;
 </span><span class=""> 2220: 
 </span><span class=""> 2221: 	# reftype, not ref: a blessed coderef is still callable
-</span><span class=""> 2222: 	return $previous-&gt;(@args) if (reftype($previous) // &#39;&#39;) eq &#39;CODE&#39;;
-</span><span class=""> 2223: 
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2222: 	return $previous-&gt;(@args) if (reftype($previous) // &#39;&#39;) eq &#39;CODE&#39;;
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2223: 
 </span><span class=""> 2224: 	# DEFAULT for USR1 would terminate, but we have already handled the
 </span><span class=""> 2225: 	# signal; IGNORE means discard.  Either way, nothing more to do.
 </span><span class=""> 2226: 	return if !defined($previous) || $previous eq $SIG_DEFAULT || $previous eq $SIG_IGNORE;
 </span><span class=""> 2227: 
 </span><span class=""> 2228: 	my $name = ($previous =~ /::/) ? $previous : &quot;main::$previous&quot;;
 </span><span class=""> 2229: 	my $code = do { no strict &#39;refs&#39;; defined(&amp;{$name}) ? \&amp;{$name} : undef };  ## no critic (ProhibitNoStrict)
-</span><span class=""> 2230: 	return $code-&gt;(@args) if $code;
-</span><span class=""> 2231: 
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2230: 	return $code-&gt;(@args) if $code;
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2231: 
 </span><span class=""> 2232: 	carp(__PACKAGE__, &quot;: Cannot chain to non-code USR1 handler: $previous&quot;);
 </span><span class=""> 2233: 	return;
 </span><span class=""> 2234: }
@@ -2618,26 +2667,26 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2253: 	my %opts = (carp_on_warn =&gt; $carp_on_warn // 0);
 </span><span class=""> 2254: 	$opts{croak_on_error} = $croak_on_error if defined $croak_on_error;
 </span><span class=""> 2255: 
-</span><span class=""> 2256: 	return Log::Abstraction-&gt;new(\%opts)
-</span><span class=""> 2257: 		unless defined $spec;
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2256: 	return Log::Abstraction-&gt;new(\%opts)
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2257: 		unless defined $spec;
 </span><span class=""> 2258: 
-</span><span class=""> 2259: 	return $LOGGER_NULL
-</span><span class=""> 2260: 		if !ref($spec) &amp;&amp; $spec eq $LOGGER_NULL;
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2259: 	return $LOGGER_NULL
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2260: 		if !ref($spec) &amp;&amp; $spec eq $LOGGER_NULL;
 </span><span class=""> 2261: 
-</span><span class=""> 2262: 	return $spec
-</span><span class=""> 2263: 		if blessed($spec) &amp;&amp; $spec-&gt;isa(&#39;Log::Abstraction&#39;);
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2262: 	return $spec
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2263: 		if blessed($spec) &amp;&amp; $spec-&gt;isa(&#39;Log::Abstraction&#39;);
 </span><span class=""> 2264: 
-</span><span class=""> 2265: 	if(ref($spec) eq &#39;ARRAY&#39;) {
-</span><span class=""> 2266: 		return Log::Abstraction-&gt;new({ %opts, array =&gt; $spec });
-</span><span class=""> 2267: 	}
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2265: 	if(ref($spec) eq &#39;ARRAY&#39;) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2266: 		return Log::Abstraction-&gt;new({ %opts, array =&gt; $spec });
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2267: 	}
 </span><span class=""> 2268: 
-</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">2269 → 2269 → 2274</span></span> 2269: 	if(ref($spec) eq &#39;HASH&#39;) {
-</span><span class=""> 2270: 		return Log::Abstraction-&gt;new({ %opts, %$spec });
-</span><span class=""> 2271: 	}
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">2269 → 2269 → 2274</span></span> 2269: 	if(ref($spec) eq &#39;HASH&#39;) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2270: 		return Log::Abstraction-&gt;new({ %opts, %$spec });
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2271: 	}
 </span><span class=""> 2272: 
 </span><span class=""> 2273: 	# Scalar: a logger name, file path, or other string identifier passed to L::A
-</span><span class=""> 2274: 	return Log::Abstraction-&gt;new({ %opts, logger =&gt; $spec });
-</span><span class=""> 2275: }
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2274: 	return Log::Abstraction-&gt;new({ %opts, logger =&gt; $spec });
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2275: }
 </span><span class=""> 2276: 
 </span><span class=""> 2277: # Purpose:   Build the ancestor chain needed for config-file discovery and env merging.
 </span><span class=""> 2278: #            Uses the class&#39;s own MRO (DFS or C3) via mro::get_linear_isa, which is
@@ -2654,8 +2703,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2289: 	my ($class) = @_;
 </span><span class=""> 2290: 
 </span><span class=""> 2291: 	# Cache hit: return a copy of the stored list (caller may modify the returned list).
-</span><span class=""> 2292: 	return @{ $_chain_cache{$class} } if $_chain_cache{$class};
-</span><span class=""> 2293: 
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2292: 	return @{ $_chain_cache{$class} } if $_chain_cache{$class};
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2293: 
 </span><span class=""> 2294: 	my @mro = @{ mro::get_linear_isa($class) };
 </span><span class=""> 2295: 
 </span><span class=""> 2296: 	# mro::get_linear_isa returns child-first; reverse to get base-first.
@@ -2666,8 +2715,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2301: 
 </span><span class=""> 2302: 	my @chain = reverse @mro;
 </span><span class=""> 2303: 	$_chain_cache{$class} = \@chain;   # store arrayref; return list copy below
-</span><span class=""> 2304: 	return @chain;
-</span><span class=""> 2305: }
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2304: 	return @chain;
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2305: }
 </span><span class=""> 2306: 
 </span><span class=""> 2307: # Purpose:   Find a config file for a specific ancestor class using the same
 </span><span class=""> 2308: #            naming convention as the primary config file (directory + extension).
@@ -2693,8 +2742,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2328: 	my @dirs = @{ $config_dirs // [] };
 </span><span class=""> 2329: 
 </span><span class=""> 2330: 	my $cache_key = join(&quot;\0&quot;, $class, $base_config_file, @dirs);
-</span><span class=""> 2331: 	return $_find_cache{$cache_key} if exists $_find_cache{$cache_key};
-</span><span class=""> 2332: 
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2331: 	return $_find_cache{$cache_key} if exists $_find_cache{$cache_key};
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2332: 
 </span><span class=""> 2333: 	my $class_file = lc($class);
 </span><span class=""> 2334: 	$class_file =~ s/::/-/g;
 </span><span class=""> 2335: 
@@ -2733,8 +2782,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2368: 	my %seen;	# $ext may itself be .yml etc; skip the duplicate probe
 </span><span class=""> 2369: 	my @names = grep { !$seen{$_}++ } map { &quot;${class_file}$_&quot; } ($ext, @CONFIG_EXTENSIONS);
 </span><span class=""> 2370: 
-</span><span class=""> 2371: 	return ($dir eq &#39;&#39;) ? @names : map { File::Spec-&gt;catfile($dir, $_) } @names;
-</span><span class=""> 2372: }
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2371: 	return ($dir eq &#39;&#39;) ? @names : map { File::Spec-&gt;catfile($dir, $_) } @names;
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2372: }
 </span><span class=""> 2373: 
 </span><span class=""> 2374: # Purpose:   Run as the forked watcher child.  Polls %_config_file_stats and
 </span><span class=""> 2375: #            sends SIGUSR1 to the parent when any file changes.
@@ -2759,8 +2808,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2394: 	# cause a busy-loop that saturates the CPU.  int() also prevents floating-point
 </span><span class=""> 2395: 	# values like 0.001 from reaching the kernel as a near-zero sleep.
 </span><span class=""> 2396: 	$interval = int($interval // $DEFAULT_INTERVAL);
-</span><span class=""> 2397: 	$interval = $DEFAULT_INTERVAL unless $interval &gt; 0;
-</span><span class=""> 2398: 
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2397: 	$interval = $DEFAULT_INTERVAL unless $interval &gt; 0;
+</span><p> <b> Mutants (Total: 3, Killed: 3, Survived: 0)</b><p><span class=""> 2398: 
 </span><span class=""> 2399: 	# Let the kernel end the watcher on SIGTERM and SIGINT (their default
 </span><span class=""> 2400: 	# action), so the parent&#39;s END blocks and destructors never run here.
 </span><span class=""> 2401: 	# This used to be a Perl handler calling _exit, but Perl runs those only
@@ -2783,8 +2832,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2418: 		# forever, kept any pipe it inherited open (so whatever waits on
 </span><span class=""> 2419: 		# that pipe, such as a test harness, never finished), and sent its
 </span><span class=""> 2420: 		# next SIGUSR1 to whatever process had adopted it.
-</span><span class=""> 2421: 		POSIX::_exit(0) if getppid() != $parent_pid;
-</span><span class=""> 2422: 
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2421: 		POSIX::_exit(0) if getppid() != $parent_pid;
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 2422: 
 </span><span class=""> 2423: 		my $changes_detected = 0;
 </span><span class=""> 2424: 
 </span><span class=""> 2425: 		foreach my $config_file (keys %_config_file_stats) {
@@ -2793,14 +2842,14 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2428: 			# still noticed when it comes back
 </span><span class=""> 2429: 			my $current_stat = -f $config_file ? stat($config_file) : undef;
 </span><span class=""> 2430: 
-</span><span class=""> 2431: 			if(_file_changed($_config_file_stats{$config_file}, $current_stat)) {
-</span><span class=""> 2432: 				$_config_file_stats{$config_file} = $current_stat;
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2431: 			if(_file_changed($_config_file_stats{$config_file}, $current_stat)) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 2432: 				$_config_file_stats{$config_file} = $current_stat;
 </span><span class=""> 2433: 				$changes_detected = 1;
 </span><span class=""> 2434: 			}
 </span><span class=""> 2435: 		}
 </span><span class=""> 2436: 
-</span><span class=""> 2437: 		if($changes_detected &amp;&amp; $^O ne $OS_WINDOWS) {
-</span><span class=""> 2438: 			kill(&#39;USR1&#39;, $parent_pid);
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2437: 		if($changes_detected &amp;&amp; $^O ne $OS_WINDOWS) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 2438: 			kill(&#39;USR1&#39;, $parent_pid);
 </span><span class=""> 2439: 		}
 </span><span class=""> 2440: 	}
 </span><span class=""> 2441: }
@@ -2817,11 +2866,11 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2452: 
 </span><span class=""> 2453: 	# Both present: compare fields.  Otherwise it changed iff exactly one is present.
 </span><span class=""> 2454: 	my $changed = ($old &amp;&amp; $new)
-</span><span class=""> 2455: 		? any { $old-&gt;$_ != $new-&gt;$_ } @WATCHED_STAT_FIELDS
-</span><span class=""> 2456: 		: !$old != !$new;
-</span><span class=""> 2457: 
-</span><span class=""> 2458: 	return $changed ? 1 : 0;
-</span><span class=""> 2459: }
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2455: 		? any { $old-&gt;$_ != $new-&gt;$_ } @WATCHED_STAT_FIELDS
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2456: 		: !$old != !$new;
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 2457: 
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2458: 	return $changed ? 1 : 0;
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2459: }
 </span><span class=""> 2460: 
 </span><span class=""> 2461: # Purpose:   Reload a single object&#39;s configuration from disk and update its fields.
 </span><span class=""> 2462: #            Private properties (prefix &#39;_&#39;) are intentionally skipped to avoid
@@ -2847,8 +2896,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2482: 	# so that even a corrupted object cannot force a traversal read.  One bad path
 </span><span class=""> 2483: 	# refuses the whole reload: the object has been tampered with.
 </span><span class=""> 2484: 	# Must come BEFORE the -f check so traversal paths for non-existent files are also rejected.
-</span><span class=""> 2485: 	if(my $bad = first { _is_path_traversal($_-&gt;[0]) } @{$sources}) {
-</span><span class=""> 2486: 		carp(__PACKAGE__, &#39;: _reload_object_config: refusing path with traversal sequences: &#39;,
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2485: 	if(my $bad = first { _is_path_traversal($_-&gt;[0]) } @{$sources}) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 2486: 		carp(__PACKAGE__, &#39;: _reload_object_config: refusing path with traversal sequences: &#39;,
 </span><span class=""> 2487: 			$bad-&gt;[0]);
 </span><span class=""> 2488: 		return;
 </span><span class=""> 2489: 	}
@@ -2860,10 +2909,10 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2495: 	# This runs from a signal handler, so an oversized file is reported, not
 </span><span class=""> 2496: 	# fatal; the object keeps its current settings
 </span><span class=""> 2497: 	foreach my $source (@present) {
-</span><span class=""> 2498: 		if(my $size = _config_too_large($source-&gt;[0])) {
-</span><span class=""> 2499: 			carp(__PACKAGE__, &quot;: _reload_object_config: $source-&gt;[0]: config file is too large ($size bytes; the limit is $MAX_CONFIG_FILE_SIZE bytes)&quot;);
-</span><span class=""> 2500: 			return 0;
-</span><span class=""> 2501: 		}
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2498: 		if(my $size = _config_too_large($source-&gt;[0])) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 2499: 			carp(__PACKAGE__, &quot;: _reload_object_config: $source-&gt;[0]: config file is too large ($size bytes; the limit is $MAX_CONFIG_FILE_SIZE bytes)&quot;);
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2500: 			return 0;
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2501: 		}
 </span><span class=""> 2502: 	}
 </span><span class=""> 2503: 
 </span><span class=""> 2504: 	# Re-merge base-first, as configure() did, so edits to an ancestor&#39;s file or
@@ -2875,8 +2924,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2510: 	}
 </span><span class=""> 2511: 
 </span><span class=""> 2512: 	# A non-hash result means nothing could be read: leave the object alone
-</span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">2513 → 2515 → 2535</span></span> 2513: 	return 0 unless $new_params;
-</span><span class=""> 2514: 
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">2513 → 2515 → 2535</span></span> 2513: 	return 0 unless $new_params;
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2514: 
 </span><span class=""> 2515: 	foreach my $key (keys %$new_params) {
 </span><span class=""> 2516: 		next if $key =~ /^_/;
 </span><span class=""> 2517: 
@@ -2888,8 +2937,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2523: 		#   Premise 2: it builds a default logger for undef, which is not
 </span><span class=""> 2524: 		#              what an explicit &quot;logger: ~&quot; in the file asks for.
 </span><span class=""> 2525: 		#   Conclusion: only undef needs its own branch; &#39;NULL&#39; does not.
-</span><span class=""> 2526: 		if($key ne &#39;logger&#39;) {
-</span><span class=""> 2527: 			$obj-&gt;{$key} = $val;
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2526: 		if($key ne &#39;logger&#39;) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 2527: 			$obj-&gt;{$key} = $val;
 </span><span class=""> 2528: 		} elsif(defined $val) {
 </span><span class=""> 2529: 			_reconfigure_logger($obj, $key, $val);
 </span><span class=""> 2530: 		} else {
@@ -2903,14 +2952,14 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2538: 	# sink must not turn a successful reload into a reported failure.
 </span><span class=""> 2539: 	# blessed() first: the logger may be the string &#39;NULL&#39;, and calling
 </span><span class=""> 2540: 	# -&gt;can on a string would look up a package of that name.
-</span><span class=""> 2541: 	if(blessed($obj-&gt;{logger}) &amp;&amp; $obj-&gt;{logger}-&gt;can(&#39;info&#39;)) {
-</span><span class=""> 2542: 		local $@;
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2541: 	if(blessed($obj-&gt;{logger}) &amp;&amp; $obj-&gt;{logger}-&gt;can(&#39;info&#39;)) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 2542: 		local $@;
 </span><span class=""> 2543: 		eval { $obj-&gt;{logger}-&gt;info(&quot;Configuration reloaded for $original_class&quot;); 1 };
 </span><span class=""> 2544: 	}
 </span><span class=""> 2545: 
 </span><span class=""> 2546: 	# Every failure returned 0 above, so reaching here means success
-</span><span class=""> 2547: 	return 1;
-</span><span class=""> 2548: }
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2547: 	return 1;
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2548: }
 </span><span class=""> 2549: 
 </span><span class=""> 2550: # Purpose:   List the files a hot reload re-reads for one object, each with
 </span><span class=""> 2551: #            the section it is read with.
@@ -2928,16 +2977,16 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2563: 	my ($files, $sections) = @{$obj}{qw(_config_files _config_sections)};
 </span><span class=""> 2564: 
 </span><span class=""> 2565: 	# ref() eq &#39;ARRAY&#39; already implies a true value, so no separate truth test
-</span><span class=""> 2566: 	if(ref($files) eq &#39;ARRAY&#39; &amp;&amp; @{$files}) {
-</span><span class=""> 2567: 		if(ref($sections) eq &#39;ARRAY&#39; &amp;&amp; @{$sections} == @{$files}) {
-</span><span class=""> 2568: 			return [ grep { $_-&gt;[0] } map { [ $files-&gt;[$_], $sections-&gt;[$_] ] } 0 .. $#{$files} ];
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2566: 	if(ref($files) eq &#39;ARRAY&#39; &amp;&amp; @{$files}) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2567: 		if(ref($sections) eq &#39;ARRAY&#39; &amp;&amp; @{$sections} == @{$files}) {
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2568: 			return [ grep { $_-&gt;[0] } map { [ $files-&gt;[$_], $sections-&gt;[$_] ] } 0 .. $#{$files} ];
 </span><span class=""> 2569: 		}
-</span><span class=""> 2570: 		return $files-&gt;[-1] ? [ [ $files-&gt;[-1], $class ] ] : [];
-</span><span class=""> 2571: 	}
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2570: 		return $files-&gt;[-1] ? [ [ $files-&gt;[-1], $class ] ] : [];
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2571: 	}
 </span><span class=""> 2572: 
 </span><span class=""> 2573: 	my $file = $obj-&gt;{_config_file} || $obj-&gt;{config_file};
-</span><span class=""> 2574: 	return $file ? [ [ $file, $class ] ] : [];
-</span><span class=""> 2575: }
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2574: 	return $file ? [ [ $file, $class ] ] : [];
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2575: }
 </span><span class=""> 2576: 
 </span><span class=""> 2577: # Purpose:   Read one file&#39;s settings for one section during a hot reload.
 </span><span class=""> 2578: # Entry:     $file exists; $section is the section name (My__Class).
@@ -2954,13 +3003,13 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">2589 → 2592 → 2607</span></span> 2589: 	my ($file, $section, $pass) = @_;
 </span><span class=""> 2590: 
 </span><span class=""> 2591: 	my $config;
-</span><span class=""> 2592: 	if($pass) {
-</span><span class=""> 2593: 		my $key = join(&quot;\0&quot;, $file, $section);
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2592: 	if($pass) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 2593: 		my $key = join(&quot;\0&quot;, $file, $section);
 </span><span class=""> 2594: 		$config = $_config_sources{$key};
-</span><span class=""> 2595: 		if(!$pass-&gt;{$key}++) {
-</span><span class=""> 2596: 			$config = _refresh_source($config, $file, $section);
-</span><span class=""> 2597: 			if($config) {
-</span><span class=""> 2598: 				$_config_sources{$key} = $config;
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2595: 		if(!$pass-&gt;{$key}++) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 2596: 			$config = _refresh_source($config, $file, $section);
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2597: 			if($config) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 2598: 				$_config_sources{$key} = $config;
 </span><span class=""> 2599: 			} else {
 </span><span class=""> 2600: 				delete $_config_sources{$key};
 </span><span class=""> 2601: 			}
@@ -2969,8 +3018,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2604: 		$config = _refresh_source(undef, $file, $section);
 </span><span class=""> 2605: 	}
 </span><span class=""> 2606: 
-</span><span class=""> 2607: 	return $config ? _section_settings($config, $section, {}) : undef;
-</span><span class=""> 2608: }
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2607: 	return $config ? _section_settings($config, $section, {}) : undef;
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2608: }
 </span><span class=""> 2609: 
 </span><span class=""> 2610: # Purpose:   Bring a parser up to date with its file.
 </span><span class=""> 2611: # Entry:     $config is the parser kept from an earlier pass, or undef.
@@ -2984,15 +3033,15 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2619: sub _refresh_source {
 </span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">2620 → 2622 → 2629</span></span> 2620: 	my ($config, $file, $section) = @_;
 </span><span class=""> 2621: 
-</span><span class=""> 2622: 	if($config &amp;&amp; $_config_abstraction_can_reload) {
-</span><span class=""> 2623: 		local $@;
-</span><span class=""> 2624: 		return $config if eval { $config-&gt;reload(); 1 };
-</span><span class=""> 2625: 		carp(&quot;Warning: Can&#39;t load configuration from $file: $@&quot;);
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2622: 	if($config &amp;&amp; $_config_abstraction_can_reload) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 2623: 		local $@;
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2624: 		return $config if eval { $config-&gt;reload(); 1 };
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2625: 		carp(&quot;Warning: Can&#39;t load configuration from $file: $@&quot;);
 </span><span class=""> 2626: 		return;
 </span><span class=""> 2627: 	}
 </span><span class=""> 2628: 
-</span><span class=""> 2629: 	return Config::Abstraction-&gt;new(
-</span><span class=""> 2630: 		config_file =&gt; $file,
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2629: 	return Config::Abstraction-&gt;new(
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2630: 		config_file =&gt; $file,
 </span><span class=""> 2631: 		env_prefix  =&gt; &quot;${section}__&quot;
 </span><span class=""> 2632: 	);
 </span><span class=""> 2633: }
@@ -3006,8 +3055,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2641: sub _is_path_traversal {
 </span><span class=""> 2642: 	my ($path) = @_;
 </span><span class=""> 2643: 
-</span><span class=""> 2644: 	return $path =~ ($^O eq $OS_WINDOWS ? $RE_PATH_TRAVERSAL_WIN32 : $RE_PATH_TRAVERSAL);
-</span><span class=""> 2645: }
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2644: 	return $path =~ ($^O eq $OS_WINDOWS ? $RE_PATH_TRAVERSAL_WIN32 : $RE_PATH_TRAVERSAL);
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2645: }
 </span><span class=""> 2646: 
 </span><span class=""> 2647: # Purpose:   Identify a file&#39;s current contents cheaply, for the cache.
 </span><span class=""> 2648: # Entry:     $path is a file name (it may not exist).
@@ -3019,8 +3068,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2654: 
 </span><span class=""> 2655: 	my @st = defined($path) ? Time::HiRes::stat($path) : ();
 </span><span class=""> 2656: 
-</span><span class=""> 2657: 	return @st ? join(&#39;:&#39;, @st[0, 1, 7, 9]) : &#39;absent&#39;;
-</span><span class=""> 2658: }
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2657: 	return @st ? join(&#39;:&#39;, @st[0, 1, 7, 9]) : &#39;absent&#39;;
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2658: }
 </span><span class=""> 2659: 
 </span><span class=""> 2660: # Purpose:   Build the cache key for one config file read with one section.
 </span><span class=""> 2661: # Entry:     $file is the path configure() is about to parse; $section is the
@@ -3053,8 +3102,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2688: 		(grep { /\A--\Q$prefix\E[^=]*=/ } @ARGV),
 </span><span class=""> 2689: 	);
 </span><span class=""> 2690: 
-</span><span class=""> 2691: 	return Digest::SHA::sha1_hex(join(&quot;\0&quot;, map { $_ // &#39;&#39; } @parts));
-</span><span class=""> 2692: }
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2691: 	return Digest::SHA::sha1_hex(join(&quot;\0&quot;, map { $_ // &#39;&#39; } @parts));
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2692: }
 </span><span class=""> 2693: 
 </span><span class=""> 2694: # Purpose:   Return a cached section&#39;s settings, if the entry is still valid.
 </span><span class=""> 2695: # Entry:     $cache is the caller&#39;s get/set object; $key from _cache_key().
@@ -3069,15 +3118,15 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2704: 	my $entry;
 </span><span class=""> 2705: 	{
 </span><span class=""> 2706: 		local $@;
-</span><span class=""> 2707: 		if(!eval { $entry = $cache-&gt;get($key); 1 }) {
-</span><span class=""> 2708: 			carp(__PACKAGE__, &#39;: cache get failed: &#39;, $@);
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2707: 		if(!eval { $entry = $cache-&gt;get($key); 1 }) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 2708: 			carp(__PACKAGE__, &#39;: cache get failed: &#39;, $@);
 </span><span class=""> 2709: 			return;
 </span><span class=""> 2710: 		}
 </span><span class=""> 2711: 	}
 </span><span class=""> 2712: 
 </span><span class=""> 2713: 	return unless ref($entry) eq &#39;HASH&#39;
-</span><span class=""> 2714: 		&amp;&amp; ($entry-&gt;{format} // 0) == $CACHE_FORMAT
-</span><span class=""> 2715: 		&amp;&amp; ref($entry-&gt;{settings}) eq &#39;HASH&#39;
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2714: 		&amp;&amp; ($entry-&gt;{format} // 0) == $CACHE_FORMAT
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 2715: 		&amp;&amp; ref($entry-&gt;{settings}) eq &#39;HASH&#39;
 </span><span class=""> 2716: 		&amp;&amp; ref($entry-&gt;{files}) eq &#39;ARRAY&#39;;
 </span><span class=""> 2717: 
 </span><span class=""> 2718: 	# The key covers the primary file; these are the other files that load
@@ -3086,8 +3135,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2721: 
 </span><span class=""> 2722: 	# A copy: the merged result is handed to the caller&#39;s object, and must not
 </span><span class=""> 2723: 	# share structure with an entry that some caches return by reference
-</span><span class=""> 2724: 	return Storable::dclone($entry-&gt;{settings});
-</span><span class=""> 2725: }
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2724: 	return Storable::dclone($entry-&gt;{settings});
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2725: }
 </span><span class=""> 2726: 
 </span><span class=""> 2727: # Purpose:   Save a successfully read section to the cache.
 </span><span class=""> 2728: # Entry:     $cache and $key as for _cache_fetch(); $config is the parser that
@@ -3125,8 +3174,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2760: 
 </span><span class=""> 2761: 	my $size = -s $file;
 </span><span class=""> 2762: 
-</span><span class=""> 2763: 	return (defined($size) &amp;&amp; $size &gt; $MAX_CONFIG_FILE_SIZE) ? $size : 0;
-</span><span class=""> 2764: }
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2763: 	return (defined($size) &amp;&amp; $size &gt; $MAX_CONFIG_FILE_SIZE) ? $size : 0;
+</span><p> <b> Mutants (Total: 5, Killed: 5, Survived: 0)</b><p><span class=""> 2764: }
 </span><span class=""> 2765: 
 </span><span class=""> 2766: # Purpose:   Ask Config::Abstraction for one section&#39;s settings, and insist on a
 </span><span class=""> 2767: #            hashref.  Shared by every configure()/reload path so none of them
@@ -3147,8 +3196,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2782: 		deep     =&gt; 1
 </span><span class=""> 2783: 	);
 </span><span class=""> 2784: 
-</span><span class=""> 2785: 	return (ref($settings) eq &#39;HASH&#39;) ? $settings : undef;
-</span><span class=""> 2786: }
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2785: 	return (ref($settings) eq &#39;HASH&#39;) ? $settings : undef;
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2786: }
 </span><span class=""> 2787: 
 </span><span class=""> 2788: # Purpose:   Replace the logger on an already-constructed object with one
 </span><span class=""> 2789: #            built from a new config value (typically a YAML hashref).
@@ -3173,21 +3222,21 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2808: sub _deep_merge {
 </span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">2809 → 2816 → 2824</span></span> 2809: 	my ($base, $overlay) = @_;
 </span><span class=""> 2810: 
-</span><span class=""> 2811: 	return $overlay unless ref($base)    eq &#39;HASH&#39;;
-</span><span class=""> 2812: 	return $overlay unless ref($overlay) eq &#39;HASH&#39;;
-</span><span class=""> 2813: 
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2811: 	return $overlay unless ref($base)    eq &#39;HASH&#39;;
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2812: 	return $overlay unless ref($overlay) eq &#39;HASH&#39;;
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2813: 
 </span><span class=""> 2814: 	my $result = { %$base };
 </span><span class=""> 2815: 
 </span><span class=""> 2816: 	foreach my $key (keys %$overlay) {
-</span><span class=""> 2817: 		if(ref($overlay-&gt;{$key}) eq &#39;HASH&#39; &amp;&amp; ref($result-&gt;{$key}) eq &#39;HASH&#39;) {
-</span><span class=""> 2818: 			$result-&gt;{$key} = _deep_merge($result-&gt;{$key}, $overlay-&gt;{$key});
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2817: 		if(ref($overlay-&gt;{$key}) eq &#39;HASH&#39; &amp;&amp; ref($result-&gt;{$key}) eq &#39;HASH&#39;) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 2818: 			$result-&gt;{$key} = _deep_merge($result-&gt;{$key}, $overlay-&gt;{$key});
 </span><span class=""> 2819: 		} else {
 </span><span class=""> 2820: 			$result-&gt;{$key} = $overlay-&gt;{$key};
 </span><span class=""> 2821: 		}
 </span><span class=""> 2822: 	}
 </span><span class=""> 2823: 
-</span><span class=""> 2824: 	return $result;
-</span><span class=""> 2825: }
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2824: 	return $result;
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2825: }
 </span><span class=""> 2826: 
 </span><span class=""> 2827: # Clean up the watcher child and restore signal state on interpreter exit.
 </span><span class=""> 2828: # With a guard, the restore happens in its DESTROY, which leaves alone a
@@ -3195,8 +3244,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2830: # or state set up by hand) fall back to the explicit restore.
 </span><span class=""> 2831: END {
 </span><span class=""><span class="lcsaj-tip"><span class="lcsaj-dot">●</span><span class="lcsaj-tip-text">2832 → 2833 → 0</span></span> 2832: 	disable_hot_reload();
-</span><span class=""> 2833: 	if($_usr1_guard) {
-</span><span class=""> 2834: 		undef $_usr1_guard;
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2833: 	if($_usr1_guard) {
+</span><p> <b> Mutants (Total: 1, Killed: 1, Survived: 0)</b><p><span class=""> 2834: 		undef $_usr1_guard;
 </span><span class=""> 2835: 		$_original_usr1_handler = undef;
 </span><span class=""> 2836: 	} else {
 </span><span class=""> 2837: 		restore_signal_handlers();
@@ -3210,8 +3259,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2845: 	#        what was there before it.
 </span><span class=""> 2846: 	sub new {
 </span><span class=""> 2847: 		my ($class, $handler, $previous) = @_;
-</span><span class=""> 2848: 		return bless { handler =&gt; $handler, previous =&gt; $previous }, $class;
-</span><span class=""> 2849: 	}
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2848: 		return bless { handler =&gt; $handler, previous =&gt; $previous }, $class;
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2849: 	}
 </span><span class=""> 2850: 
 </span><span class=""> 2851: 	# Put the previous handler back, but only if ours is still live.
 </span><span class=""> 2852: 	#   Premise 1: if $SIG{USR1} is no longer our coderef, other code replaced
@@ -3225,8 +3274,8 @@ Approximate LCSAJ segments: 249<br>
 </span><span class=""> 2860: 
 </span><span class=""> 2861: 		local ($@, $!, $?);
 </span><span class=""> 2862: 		my $live = $SIG{USR1};
-</span><span class=""> 2863: 		if(ref($live) eq &#39;CODE&#39; &amp;&amp; ref($self-&gt;{handler}) eq &#39;CODE&#39; &amp;&amp; $live == $self-&gt;{handler}) {
-</span><span class=""> 2864: 			$SIG{USR1} = $self-&gt;{previous};
+</span><span class="killed tooltip" data-tooltip="Mutations here were killed. Tests are effectively covering this logic."> 2863: 		if(ref($live) eq &#39;CODE&#39; &amp;&amp; ref($self-&gt;{handler}) eq &#39;CODE&#39; &amp;&amp; $live == $self-&gt;{handler}) {
+</span><p> <b> Mutants (Total: 2, Killed: 2, Survived: 0)</b><p><span class=""> 2864: 			$SIG{USR1} = $self-&gt;{previous};
 </span><span class=""> 2865: 		}
 </span><span class=""> 2866: 		return;
 </span><span class=""> 2867: 	}
