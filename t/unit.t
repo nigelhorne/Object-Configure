@@ -1168,6 +1168,24 @@ subtest 'Global state: no public routine touches $@, $!, $_ or alarm()' => sub {
 	done_testing();
 };
 
+# Strategy: a SIGCHLD handler makes the watcher's exit interrupt
+# disable_hot_reload()'s select(), which sets $! to EINTR.  Haiku does this
+# without a handler (CPAN Testers report 711f220e); a handler reproduces it
+# on Linux.
+subtest 'disable_hot_reload() - $! survives an interrupted poll' => sub {
+	SKIP: {
+		skip 'No hot reload on Windows', 1 if $^O eq $CFG{windows};
+		local %Object::Configure::_config_watchers = ();
+		local $SIG{CHLD} = sub { };
+		Object::Configure::enable_hot_reload(interval => $CFG{idle_interval});
+		local $! = EINVAL;
+		Object::Configure::disable_hot_reload();
+		my $errno = $! + 0;
+		is($errno, EINVAL, '$! still EINVAL after a SIGCHLD');
+	}
+	done_testing();
+};
+
 # ---------------------------------------------------------------------------
 # register_object() - SIGUSR1 daisy chaining and teardown
 # ---------------------------------------------------------------------------

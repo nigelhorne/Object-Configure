@@ -1655,6 +1655,11 @@ sub disable_hot_reload {
 	# 9 (SIGKILL), whichever stopped the watcher.
 	local $?;
 
+	# kill(), waitpid() and select() set $!.  On Linux the poll loop leaves
+	# it alone, but on Haiku the watcher's SIGCHLD interrupts select() and
+	# leaves EINTR in the caller's $!.
+	local $!;
+
 	## MUTANT_SKIP_BEGIN
 	if(my $pid = $_config_watchers{pid}) {
 		# SECURITY (S3 - PID safety):

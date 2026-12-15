@@ -6,6 +6,9 @@ Revision history for Object::Configure - Runtime Configuration for an Object
 
 	[ Bug Fixes ]
 	- disable_hot_reload() hung on perls older than 5.20.
+	- disable_hot_reload() and restore_signal_handlers() could change
+	  the caller's $! (seen as EINTR on Haiku, where t/unit.t failed).
+	  Fixes https://www.cpantesters.org/cpan/report/711f220e-eec6-11f1-a264-9f6ff236af5b
 
 0.27	Wed Dec  2 04:28:21 PM EST 2026
 	[ Incompatible Changes ]
