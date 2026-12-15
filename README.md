@@ -4,7 +4,7 @@ Object::Configure - Runtime Configuration for an Object
 
 ## Version
 
-0.27
+0.28
 
 ## Description
 
