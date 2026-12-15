@@ -1364,8 +1364,8 @@ subtest 'reload_config() - ancestors re-merged, files parsed once per pass' => s
 subtest 'configure() - cache argument validated' => sub {
 	my $ok = 1;
 	foreach my $bad ({}, bless({}, 'Unit::NoSet'), 'CHI') {
-		$ok = throws_ok { Object::Configure::configure('Unit::BadCache', { cache => $bad }) }
-			croak_re($MSG{bad_cache}), 'rejected: ' . (ref($bad) || 'string') && $ok;
+		$ok = throws_ok(sub { Object::Configure::configure('Unit::BadCache', { cache => $bad }) },
+			croak_re($MSG{bad_cache}), 'rejected: ' . (ref($bad) || 'string')) && $ok;
 	}
 	covered('msg_configure_bad_cache', $ok);
 
