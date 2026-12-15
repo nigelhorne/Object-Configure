@@ -9,6 +9,10 @@ Revision history for Object::Configure - Runtime Configuration for an Object
 	- disable_hot_reload() and restore_signal_handlers() could change
 	  the caller's $! (seen as EINTR on Haiku, where t/unit.t failed).
 	  Fixes https://www.cpantesters.org/cpan/report/711f220e-eec6-11f1-a264-9f6ff236af5b
+	- t/unit.t failed to compile with Test::Mockingbird 0.13 or older,
+	  whose mock_core() cannot mock fork().  The test suite now needs
+	  0.15 (Makefile.PL) and t/unit.t asks for at least 0.14.
+	  Fixes https://www.cpantesters.org/cpan/report/ff85dffe-ef3b-11f1-b98b-a974c7895c87
 
 0.27	Wed Dec  2 04:28:21 PM EST 2026
 	[ Incompatible Changes ]

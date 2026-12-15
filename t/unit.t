@@ -3,7 +3,7 @@
 use strict;
 use warnings;
 use Test::Most;
-use Test::Mockingbird 0.10;
+use Test::Mockingbird 0.14;	# mock_core() of fork(): 0.13 croaks "cannot build CORE::fork delegator"
 use File::Temp qw(tempdir);
 use File::Spec;
 use Readonly;
