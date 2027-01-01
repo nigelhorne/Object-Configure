@@ -1,5 +1,13 @@
 Revision history for Object::Configure - Runtime Configuration for an Object
 
+0.29
+	[ Incompatible Changes ]
+	- configure() now croaks with "config file is broken" when a .yml, .yaml
+	  or .json config file cannot be parsed, or holds something other than
+	  keys and values.  Before, such a file was silently ignored (or turned
+	  into junk keys), so any restrictions it set were lost.  A hot reload
+	  warns and keeps the current settings.
+
 0.28	Tue Dec 15 01:07:05 PM EST 2026
 	[ Enhancements ]
 	- The minimum Perl is now 5.16 (was 5.26).

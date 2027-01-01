@@ -9,6 +9,7 @@ requires 'Digest::SHA';   # cache keys
 requires 'File::Spec';
 requires 'File::stat';
 requires 'IPC::System::Simple';   # Needed by autodie's :system (via :all)
+requires 'JSON::MaybeXS';   # strict check of JSON config files
 requires 'List::Util', '1.33';   # any()
 requires 'Log::Abstraction', '0.43';
 requires 'POSIX';
@@ -18,6 +19,7 @@ requires 'Return::Set', '0.06';
 requires 'Scalar::Util';
 requires 'Storable';   # dclone of cached settings
 requires 'Time::HiRes';
+requires 'YAML::XS', '0.80';   # strict check of YAML config files
 requires 'autodie';
 requires 'mro';
 recommends 'Config::Abstraction', '0.44';   # hot reload refreshes kept parsers with reload()

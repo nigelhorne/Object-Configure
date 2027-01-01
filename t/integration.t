@@ -1588,21 +1588,18 @@ subtest 'Sabotage: malformed payloads from Config::Abstraction' => sub {
 	done_testing();
 };
 
-# Strategy: real malformed files, no mocks.  However the parsers react,
-# configure() must not die and the caller's values must survive.
+# Strategy: real malformed files, no mocks.  Carrying on without their
+# settings would be unsafe, so configure() must refuse them.
 subtest 'Sabotage: malformed JSON and YAML files on disk' => sub {
 	my $dir = tempdir(CLEANUP => 1);
 	my %files = (
 		'ITest::BadJson' => create_test_config($dir, 'bad.json', qq({"ITest__BadJson": {"k": \n)),
 		'ITest::BadYaml' => create_test_config($dir, 'bad.yml',  "---\nITest__BadYaml:\n  k: [unclosed\n  : :\n"),
 	);
-	local $SIG{__WARN__} = sub { verbose_diag("warning: @_") };
 
 	foreach my $class (sort keys %files) {
-		my $result;
-		lives_ok { $result = Object::Configure::configure($class, { config_file => $files{$class}, mine => 1 }) }
-			"$class: configure() lives";
-		is($result->{mine}, 1, "$class: caller value kept");
+		throws_ok { Object::Configure::configure($class, { config_file => $files{$class}, mine => 1 }) }
+			qr/\Q$files{$class}\E: config file is broken: /, "$class: configure() refuses";
 	}
 
 	done_testing();

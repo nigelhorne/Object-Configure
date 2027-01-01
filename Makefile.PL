@@ -38,6 +38,7 @@ WriteMakefile(
 		'File::Spec' => 0,
 		'File::stat' => 0,
 		'IPC::System::Simple' => 0,	# Needed by autodie's :system (via :all)
+		'JSON::MaybeXS' => 0,	# strict check of JSON config files
 		'List::Util' => 1.33,	# any()
 		'Log::Abstraction' => 0.43,
 		'mro' => 0,
@@ -48,6 +49,7 @@ WriteMakefile(
 		'Scalar::Util' => 0,
 		'Storable' => 0,	# dclone of cached settings
 		'Time::HiRes' => 0,
+		'YAML::XS' => '0.80',	# strict check of YAML config files
 	}, TEST_REQUIRES => {
 		'Config' => 0,	# t/integration.t and t/transition.t: $Config{path_sep}
 		'Errno' => 0,

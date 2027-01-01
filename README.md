@@ -4,7 +4,7 @@ Object::Configure - Runtime Configuration for an Object
 
 ## Version
 
-0.28
+0.29
 
 ## Description
 
@@ -718,8 +718,15 @@ when it exists but cannot be read.  Check the path and permissions, or add
 - `CLASS: FILE: config file is too large (SIZE bytes; the limit is 16384 bytes)` --
 a config file that would be read (the primary file, an ancestor's file or
 `universal.yml`) is larger than 16K.  See ["Config file size limit"](#config-file-size-limit).
+- `CLASS: FILE: config file is broken: DETAIL` --
+a file named `*.yml`, `*.yaml` or `*.json` could not be parsed, or holds
+something other than keys and values (a list or a plain string).  It is fatal,
+because carrying on would silently lose settings which may restrict what the
+program allows.  An empty file, or one holding only comments, is accepted.
+Other formats are not checked.  A hot reload warns instead, and keeps the
+current settings.
 - `Warning: Can't load configuration from FILE: DETAIL` --
-[Config::Abstraction](https://metacpan.org/pod/Config%3A%3AAbstraction) rejected the file (typically a YAML/JSON syntax error).
+[Config::Abstraction](https://metacpan.org/pod/Config%3A%3AAbstraction) rejected the file.
 This is a warning, not fatal; `configure()` continues with an empty config.
 - `Warning: Can't load configuration from FILE: no settings could be read (is a parser for this format installed?)` --
 the file was found but nothing could read it, typically because the optional

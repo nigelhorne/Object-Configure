@@ -1316,16 +1316,14 @@ subtest 'configure() - NEG: Config::Abstraction failure mid-flight warns and con
 	done_testing();
 };
 
-# Strategy: a real syntax error, no mocks.  Whatever Config::Abstraction does
-# with it, configure() must neither die nor lose the caller's values.
-subtest 'configure() - NEG: malformed YAML does not kill the constructor' => sub {
+# Strategy: a real syntax error, no mocks.  The settings in the file would be
+# lost, so configure() must refuse it.
+subtest 'configure() - NEG: malformed YAML is refused' => sub {
 	my $dir = tempdir(CLEANUP => 1);
 	my $cfg = create_test_config($dir, 'bad-yaml.yml', "---\nBad__Yaml:\n  k: [unclosed\n  : :\n");
 
-	my $result;
-	lives_ok { $result = Object::Configure::configure('Bad::Yaml', { config_file => $cfg, keep => 1 }) }
-		'configure() lives';
-	is($result->{keep}, 1, 'caller value survives');
+	throws_ok { Object::Configure::configure('Bad::Yaml', { config_file => $cfg, keep => 1 }) }
+		qr/config file is broken/, 'configure() croaks';
 
 	done_testing();
 };

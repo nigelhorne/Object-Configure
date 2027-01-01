@@ -175,12 +175,12 @@ subtest 'Edge case: Config file with malformed YAML' => sub {
 	create_test_config($temp_dir, 'malformed.yml', "This is not valid YAML: { [ }");
 
 	# Config::Abstraction should handle this gracefully
-	lives_ok {
+	throws_ok {
 		Object::Configure::configure('Test::Malformed', {
 			config_file => 'malformed.yml',
 			config_dirs => [$temp_dir]
 		});
-	} 'Malformed YAML does not crash (may warn)';
+	} qr/config file is broken/, 'Malformed YAML is refused';
 };
 
 subtest 'Edge case: Config file with empty content' => sub {

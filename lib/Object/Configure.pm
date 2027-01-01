@@ -116,11 +116,11 @@ Object::Configure - Runtime Configuration for an Object
 
 =head1 VERSION
 
-0.28
+0.29
 
 =cut
 
-our $VERSION = '0.28';
+our $VERSION = '0.29';
 
 =head1 DESCRIPTION
 
@@ -893,8 +893,16 @@ C<config_dirs>.
 a config file that would be read (the primary file, an ancestor's file or
 C<universal.yml>) is larger than 16K.  See L</Config file size limit>.
 
+=item * C<CLASS: FILE: config file is broken: DETAIL> --
+a file named C<*.yml>, C<*.yaml> or C<*.json> could not be parsed, or holds
+something other than keys and values (a list or a plain string).  It is fatal,
+because carrying on would silently lose settings which may restrict what the
+program allows.  An empty file, or one holding only comments, is accepted.
+Other formats are not checked.  A hot reload warns instead, and keeps the
+current settings.
+
 =item * C<Warning: Can't load configuration from FILE: DETAIL> --
-L<Config::Abstraction> rejected the file (typically a YAML/JSON syntax error).
+L<Config::Abstraction> rejected the file.
 This is a warning, not fatal; C<configure()> continues with an empty config.
 
 =item * C<Warning: Can't load configuration from FILE: no settings could be read (is a parser for this format installed?)> --
@@ -1192,6 +1200,13 @@ sub configure {
 					$merged_params = _deep_merge($merged_params, $hit);
 					next;
 				}
+			}
+
+			# Fail closed: Config::Abstraction falls back to lenient parsers,
+			# which turn a damaged file into junk keys (or nothing), so the
+			# settings it was meant to supply would silently be missing
+			if(defined(my $error = _config_syntax_error($cfg_file))) {
+				croak("$original_class: $cfg_file: config file is broken: $error");
 			}
 
 			# Load only the specific file; do not re-pass config_dirs to avoid
@@ -2492,11 +2507,16 @@ sub _reload_object_config {
 	my @present = grep { -f $_->[0] } @{$sources};
 	return unless @present;
 
-	# This runs from a signal handler, so an oversized file is reported, not
-	# fatal; the object keeps its current settings
+	# This runs from a signal handler, so an oversized or broken file is
+	# reported, not fatal; the object keeps its current settings
 	foreach my $source (@present) {
 		if(my $size = _config_too_large($source->[0])) {
 			carp(__PACKAGE__, ": _reload_object_config: $source->[0]: config file is too large ($size bytes; the limit is $MAX_CONFIG_FILE_SIZE bytes)");
+			return 0;
+		}
+		# Also catches a file which is only partly written
+		if(defined(my $error = _config_syntax_error($source->[0]))) {
+			carp(__PACKAGE__, ": _reload_object_config: $source->[0]: config file is broken: $error");
 			return 0;
 		}
 	}
@@ -2761,6 +2781,61 @@ sub _config_too_large {
 	my $size = -s $file;
 
 	return (defined($size) && $size > $MAX_CONFIG_FILE_SIZE) ? $size : 0;
+}
+
+# Purpose:   Strictly parse a YAML or JSON config file, going by its name.
+#            Other formats are too loosely defined to check.
+# Entry:     $file is a path, no larger than $MAX_CONFIG_FILE_SIZE.
+# Exit:      Returns undef when the file is sound (including empty), cannot be
+#            read, is not of a checked format, or its parser is not
+#            installed; otherwise one line saying what is wrong.
+# Notes:     Text starting with '<' is left to Config::Abstraction, which
+#            recognises XML by content whatever the file is called.
+sub _config_syntax_error {
+	my ($file) = @_;
+
+	my ($type) = $file =~ /\.(ya?ml|json)\z/i;
+	return unless($type && -f $file && -r $file);
+
+	local $@;
+	local $!;
+
+	open(my $fh, '<:raw', $file);
+	my $text = do { local $/; <$fh> };
+	close($fh);
+
+	$text =~ s/\A\xEF\xBB\xBF//;	# byte order mark
+	return unless($text =~ /\S/);
+	return if($text =~ /\A\s*</);
+
+	# Loaded only when needed.  Without a parser Config::Abstraction cannot
+	# read the format either, and reports that itself
+	my $parser = (lc($type) eq 'json') ? 'JSON/MaybeXS.pm' : 'YAML/XS.pm';
+	return unless(eval { require $parser; 1 });
+
+	my @documents;
+	my $parsed = eval {
+		if(lc($type) eq 'json') {
+			@documents = (JSON::MaybeXS::decode_json($text));
+		} else {
+			# Only checking: never build objects or code from tags
+			local $YAML::XS::LoadBlessed = 0;
+			local $YAML::XS::LoadCode = 0;
+			@documents = YAML::XS::Load($text);
+		}
+		1;
+	};
+	if(!$parsed) {
+		my $error = $@;
+		$error =~ s/\s+/ /g;
+		$error =~ s/ \z//;
+		return $error;
+	}
+
+	# "--- ~" and a file of comments are empty, not broken
+	return 'it does not contain a set of keys and values'
+		if(grep { defined($_) && (ref($_) ne 'HASH') } @documents);
+	return;
 }
 
 # Purpose:   Ask Config::Abstraction for one section's settings, and insist on a
