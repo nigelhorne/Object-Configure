@@ -7,6 +7,17 @@ Revision history for Object::Configure - Runtime Configuration for an Object
 	  keys and values.  Before, such a file was silently ignored (or turned
 	  into junk keys), so any restrictions it set were lost.  A hot reload
 	  warns and keeps the current settings.
+	  This covers every file that is read: the config_file, ancestor files,
+	  universal.yml, and the files Config::Abstraction finds by itself in
+	  its default directories, such as ~/.conf/local.yaml, also when no
+	  config_file is given.  So a damaged ~/.conf/local.yaml now stops
+	  every class that uses Object::Configure, where before it was warned
+	  about (once for each class in the inheritance chain) and skipped.
+
+	[ Enhancements ]
+	- Config::Abstraction, Log::Abstraction, Params::Get and Return::Set
+	  are now loaded with the minimum versions Makefile.PL has required
+	  since 0.28, so an older copy found at run time is reported at once.
 
 0.28	Tue Dec 15 01:07:05 PM EST 2026
 	[ Enhancements ]

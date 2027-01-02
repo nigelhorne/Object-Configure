@@ -65,19 +65,16 @@ WriteMakefile(
 		'Test::NoWarnings' => 0,
 		'Test::Returns' => 0.05,
 		'Test::Without::Module' => 0,
-		'YAML::XS' => 0,
 	}, dist => $dist,
 	clean	 => { FILES => 'Object-Configure-*', },
 	META_MERGE => {	# https://perldoc.perl.org/CPAN::Meta::Spec
 		'meta-spec' => { version => 2 },
 		no_index => {
-			package => [ 'Object::Configure::_Usr1Chain' ],	# internal guard class
+			package => [
+				'Object::Configure::_Usr1Chain',	# internal guard class
+				'Object::Configure::_LoadWatch',	# internal logger for Config::Abstraction
+			],
 		}, prereqs => {
-			runtime => {
-				recommends => {
-					'Config::Abstraction' => 0.44,	# hot reload refreshes kept parsers with reload()
-				},
-			},
 			test => {
 				recommends => {
 					'Test::Memory::Cycle' => 0,	# t/function.t skips without it

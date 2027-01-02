@@ -722,8 +722,14 @@ a config file that would be read (the primary file, an ancestor's file or
 a file named `*.yml`, `*.yaml` or `*.json` could not be parsed, or holds
 something other than keys and values (a list or a plain string).  It is fatal,
 because carrying on would silently lose settings which may restrict what the
-program allows.  An empty file, or one holding only comments, is accepted.
-Other formats are not checked.  A hot reload warns instead, and keeps the
+program allows.  Every file that is read is checked: the `config_file`
+(also when found through `config_dirs`), ancestor files, `universal.yml`,
+and the files [Config::Abstraction](https://metacpan.org/pod/Config%3A%3AAbstraction) finds by itself in its default
+directories (such as `~/.conf/local.yaml`), with or without a
+`config_file`.  An empty file, or one holding only comments, is accepted, as
+is a byte order mark at the start.  A file whose text starts with `<` is
+read as XML whatever its name, so it is not checked as YAML or JSON, and other
+formats are not checked at all.  A hot reload warns instead, and keeps the
 current settings.
 - `Warning: Can't load configuration from FILE: DETAIL` --
 [Config::Abstraction](https://metacpan.org/pod/Config%3A%3AAbstraction) rejected the file.
@@ -1428,6 +1434,13 @@ in that format is skipped with a warning (see ["configure($class, \\%params)"](#
 nothing crashes, but its settings are not applied.  Install [YAML::XS](https://metacpan.org/pod/YAML%3A%3AXS) for
 YAML files.  (With [Config::Abstraction](https://metacpan.org/pod/Config%3A%3AAbstraction) 0.43, `.json` files are also misread
 when [YAML::XS](https://metacpan.org/pod/YAML%3A%3AXS) is missing.)
+- **Only YAML and JSON files are checked for damage.**  A damaged file in
+another format (INI, XML, `.conf`) is still read as well as
+[Config::Abstraction](https://metacpan.org/pod/Config%3A%3AAbstraction) can manage, or skipped with a warning.  The files that
+Config::Abstraction finds by itself in its default directories are learnt from
+its debug messages, because it does not list a file it failed to parse.  If a
+later Config::Abstraction words those messages differently, such a file is
+no longer checked (`t/broken_config.t` would then fail).
 - **Messages are English only.**  Error and warning texts are fixed strings;
 there is no i18n layer.  Callers matching on them should match the stable prefix
 (for example `path traversal` or `must be a hash reference`).
@@ -1511,6 +1524,14 @@ forall class in C, params in P:
     (params.config_file != empty =>
         (exists dir in params.config_dirs: readable(dir/params.config_file))
         OR readable(params.config_file))
+    (forall f in FilesRead(class, params):
+        ext(f) in {.yml, .yaml, .json} AND text(f) does not start with '<'
+            => parses(f) AND (empty(f) OR is_map(f)))
+    (otherwise configure croaks "config file is broken")
+
+where FilesRead(class, params) is every file configure reads: the
+      InheritanceConfigFiles below and those Config::Abstraction finds
+      in its default directories
 
 Post-condition:
 forall result in H:

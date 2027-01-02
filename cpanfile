@@ -22,7 +22,6 @@ requires 'Time::HiRes';
 requires 'YAML::XS', '0.80';   # strict check of YAML config files
 requires 'autodie';
 requires 'mro';
-recommends 'Config::Abstraction', '0.44';   # hot reload refreshes kept parsers with reload()
 
 on 'configure' => sub {
 	requires 'ExtUtils::MakeMaker', '6.64';   # Minimum version for TEST_REQUIRES
@@ -43,7 +42,6 @@ on 'test' => sub {
 	requires 'Test::NoWarnings';
 	requires 'Test::Returns', '0.05';
 	requires 'Test::Without::Module';
-	requires 'YAML::XS';
 	recommends 'BSD::Resource';   # t/edge_cases.t skips the EMFILE subtest without it
 	recommends 'CHI';   # t/integration.t skips the real-cache subtest without it
 	recommends 'Test::Memory::Cycle';   # t/function.t skips without it

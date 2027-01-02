@@ -5,15 +5,15 @@ use warnings;
 use autodie qw(:all);
 
 use Carp;
-use Config::Abstraction 0.38;
+use Config::Abstraction 0.46;
 use Cwd ();
 use Digest::SHA ();
 use File::Spec;
-use Log::Abstraction 0.41;
+use Log::Abstraction 0.43;
 use mro;
-use Params::Get 0.13;
+use Params::Get 0.18;
 use Readonly;
-use Return::Set;
+use Return::Set 0.06;
 use List::Util   qw(any first);
 use Scalar::Util qw(blessed reftype weaken);
 use Time::HiRes  qw(time);
@@ -89,6 +89,11 @@ our %_registry_prune_at = ();  # class => list size that triggers the next clean
 # Both caches include undef sentinels (use exists, not defined, to check hits).
 our %_chain_cache = ();  # class         => [UNIVERSAL, ..., Class] (base-first)
 our %_find_cache  = ();  # "\0"-joined key => file path or undef
+
+# Files that Config::Abstraction found by itself and _new_config() found sound,
+# with the _file_signature() they had then, so each configure() re-checks only
+# a file that has changed (path => signature)
+our %_sound_files = ();
 
 # Saved before we install our SIGUSR1 handler so we can chain and restore it.
 our $_original_usr1_handler;
@@ -897,8 +902,14 @@ C<universal.yml>) is larger than 16K.  See L</Config file size limit>.
 a file named C<*.yml>, C<*.yaml> or C<*.json> could not be parsed, or holds
 something other than keys and values (a list or a plain string).  It is fatal,
 because carrying on would silently lose settings which may restrict what the
-program allows.  An empty file, or one holding only comments, is accepted.
-Other formats are not checked.  A hot reload warns instead, and keeps the
+program allows.  Every file that is read is checked: the C<config_file>
+(also when found through C<config_dirs>), ancestor files, C<universal.yml>,
+and the files L<Config::Abstraction> finds by itself in its default
+directories (such as F<~/.conf/local.yaml>), with or without a
+C<config_file>.  An empty file, or one holding only comments, is accepted, as
+is a byte order mark at the start.  A file whose text starts with C<E<lt>> is
+read as XML whatever its name, so it is not checked as YAML or JSON, and other
+formats are not checked at all.  A hot reload warns instead, and keeps the
 current settings.
 
 =item * C<Warning: Can't load configuration from FILE: DETAIL> --
@@ -1211,7 +1222,7 @@ sub configure {
 
 			# Load only the specific file; do not re-pass config_dirs to avoid
 			# re-scanning directories and picking up the wrong file for this class.
-			my $config = Config::Abstraction->new(
+			my $config = _new_config($original_class, $cfg_file,
 				config_file => $cfg_file,
 				env_prefix  => "${section_name}__"
 			);
@@ -1231,7 +1242,7 @@ sub configure {
 		}
 
 		$params = $merged_params;
-	} elsif(my $config = Config::Abstraction->new(env_prefix => "${class}__")) {
+	} elsif(my $config = _new_config($original_class, undef, env_prefix => "${class}__")) {
 		# No config file: honour environment variables across the full ancestor chain.
 		my $merged_config = {};
 
@@ -1248,7 +1259,7 @@ sub configure {
 			my $section_name = $ancestor_class;
 			$section_name =~ s/::/__/g;
 
-			my $ancestor_env_config = Config::Abstraction->new(env_prefix => "${section_name}__");
+			my $ancestor_env_config = _new_config($original_class, undef, env_prefix => "${section_name}__");
 			if($ancestor_env_config) {
 				if(my $ancestor_config = _section_settings($ancestor_env_config, $section_name, {})) {
 					$merged_config = _deep_merge($merged_config, $ancestor_config);
@@ -2783,6 +2794,47 @@ sub _config_too_large {
 	return (defined($size) && $size > $MAX_CONFIG_FILE_SIZE) ? $size : 0;
 }
 
+# Purpose:   Config::Abstraction->new() for configure(), refusing a broken YAML
+#            or JSON file that Config::Abstraction found by itself in its
+#            default directories (/etc, ~/.conf, conf ...: base.*, local.*,
+#            default and files named after the script).  Without this the
+#            path with no config_file failed open: Config::Abstraction warns
+#            about the file, skips it and carries on without its settings.
+# Entry:     $original_class is for messages.  $checked is a file that
+#            configure() has already checked, or undef.  %args are passed to
+#            Config::Abstraction->new(), which must not be given a logger.
+# Exit:      Returns what Config::Abstraction->new() returns (false when
+#            nothing at all was found).
+# Side:      Croaks "CLASS: FILE: config file is broken: DETAIL" for the first
+#            broken file.  Otherwise re-issues, as warnings, the parse failures
+#            Config::Abstraction would have warned about itself without a
+#            logger.  A die from Config::Abstraction->new() propagates.
+#            Records sound files in %_sound_files.
+# Notes:     The files are learnt from Config::Abstraction's "Loading data from"
+#            debug messages, since found() leaves out a file that failed to
+#            parse.  Should that text ever change, the check finds nothing
+#            and the behaviour is as before 0.29 (t/broken_config.t notices).
+sub _new_config {
+	my ($original_class, $checked, %args) = @_;
+
+	my $watch = Object::Configure::_LoadWatch->new();
+	my $config = Config::Abstraction->new(%args, logger => $watch);
+
+	foreach my $file ($watch->files()) {
+		next if(defined($checked) && ($file eq $checked));
+		# A stat() instead of a parse for a file already found sound
+		my $signature = _file_signature($file);
+		next if(($_sound_files{$file} // '') eq $signature);
+		if(defined(my $error = _config_syntax_error($file))) {
+			croak("$original_class: $file: config file is broken: $error");
+		}
+		$_sound_files{$file} = $signature;
+	}
+	carp($_) foreach $watch->notices();
+
+	return $config;
+}
+
 # Purpose:   Strictly parse a YAML or JSON config file, going by its name.
 #            Other formats are too loosely defined to check.
 # Entry:     $file is a path, no larger than $MAX_CONFIG_FILE_SIZE.
@@ -2942,6 +2994,53 @@ package Object::Configure::_Usr1Chain {  ## no critic (ProhibitMultiplePackages)
 	}
 }
 
+# Logger handed to Config::Abstraction by _new_config().  It remembers the
+# files Config::Abstraction reads and the parse failures it reports, and
+# drops everything else (debug and trace messages), as Config::Abstraction
+# does when it has no logger.
+package Object::Configure::_LoadWatch {  ## no critic (ProhibitMultiplePackages)
+	sub new {
+		my ($class) = @_;
+		return bless { files => [], notices => [] }, $class;
+	}
+
+	# Config::Abstraction logs (CLASS, ' ', LINE, ": Loading data from PATH")
+	# just before it parses each file that exists
+	my $LOADING = ': Loading data from ';
+
+	# About 200 calls per configure(), nearly all rejected: copying @_ and
+	# matching a regex made the path with no config_file 20% slower
+	sub debug {	## no critic (RequireArgUnpacking)
+		return if(index($_[-1], $LOADING) != 0);
+		push @{$_[0]->{files}}, substr($_[-1], length($LOADING));
+		return;
+	}
+
+	# Without a logger Config::Abstraction carps these
+	sub notice {
+		my ($self, @message) = @_;
+
+		push @{$self->{notices}}, join('', @message);
+		return;
+	}
+
+	sub trace { return }
+	sub info { return }
+	sub warn { return }	## no critic (ProhibitBuiltinHomonyms)
+	sub error { return }
+	sub fatal { return }
+
+	sub files {
+		my ($self) = @_;
+		return @{$self->{files}};
+	}
+
+	sub notices {
+		my ($self) = @_;
+		return @{$self->{notices}};
+	}
+}
+
 =head1 SEE ALSO
 
 =over 4
@@ -3028,6 +3127,14 @@ in that format is skipped with a warning (see L</configure($class, \%params)>);
 nothing crashes, but its settings are not applied.  Install L<YAML::XS> for
 YAML files.  (With L<Config::Abstraction> 0.43, C<.json> files are also misread
 when L<YAML::XS> is missing.)
+
+=item * B<Only YAML and JSON files are checked for damage.>  A damaged file in
+another format (INI, XML, C<.conf>) is still read as well as
+L<Config::Abstraction> can manage, or skipped with a warning.  The files that
+Config::Abstraction finds by itself in its default directories are learnt from
+its debug messages, because it does not list a file it failed to parse.  If a
+later Config::Abstraction words those messages differently, such a file is
+no longer checked (C<t/broken_config.t> would then fail).
 
 =item * B<Messages are English only.>  Error and warning texts are fixed strings;
 there is no i18n layer.  Callers matching on them should match the stable prefix
@@ -3129,6 +3236,14 @@ keys and the values of a mapping.
         (params.config_file != empty =>
             (exists dir in params.config_dirs: readable(dir/params.config_file))
             OR readable(params.config_file))
+        (forall f in FilesRead(class, params):
+            ext(f) in {.yml, .yaml, .json} AND text(f) does not start with '<'
+                => parses(f) AND (empty(f) OR is_map(f)))
+        (otherwise configure croaks "config file is broken")
+
+    where FilesRead(class, params) is every file configure reads: the
+          InheritanceConfigFiles below and those Config::Abstraction finds
+          in its default directories
 
     Post-condition:
     forall result in H:
