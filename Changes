@@ -1,6 +1,6 @@
 Revision history for Object::Configure - Runtime Configuration for an Object
 
-0.29
+0.29	Sat Jan  2 10:39:36 AM EST 2027
 	[ Incompatible Changes ]
 	- configure() now croaks with "config file is broken" when a .yml, .yaml
 	  or .json config file cannot be parsed, or holds something other than
