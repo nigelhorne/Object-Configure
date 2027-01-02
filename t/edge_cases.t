@@ -1423,11 +1423,17 @@ subtest 'Regression: configure() and reload_config() preserve caller $!' => sub 
 	local $! = EACCES;
 	my $expect = 0 + $!;
 
-	Object::Configure::configure('Edge::Errno', {
+	# Keep the result: in void context it (and its logger) is freed before $!
+	# is read, and on 5.16 for Windows that teardown zeroes $!, which is not
+	# configure()'s doing.  The diag below shows whether it still does.
+	my $config = Object::Configure::configure('Edge::Errno', {
 		config_file => 'errno.yml',
 		config_dirs => [ File::Spec->catdir($dir, 'missing'), $dir ],
 	});
 	is(0 + $!, $expect, 'configure() left $! alone after probe misses');
+	undef $config;
+	diag('$! is ', 0 + $!, " after the result of configure() was freed (was $expect)")
+		if((0 + $!) != $expect);
 
 	local %Object::Configure::_object_registry = ();
 	$! = EACCES;
