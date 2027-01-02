@@ -4,901 +4,912 @@
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346189.60987,
+         "finish" : 1798844088.18691,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "-e",
-         "start" : 1798346125.14978,
-         "version" : "0.28"
+         "start" : 1798844011.56557,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346125.2641,
+         "finish" : 1798844011.71956,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "-e",
-         "start" : 1798346125.26397,
-         "version" : "0.28"
+         "start" : 1798844011.71941,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346125.56209,
+         "finish" : 1798844012.12709,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/00-load.t",
-         "start" : 1798346125.56084,
-         "version" : "0.28"
+         "start" : 1798844012.12539,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346125.82682,
+         "finish" : 1798844012.51024,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/10-compile.t",
-         "start" : 1798346125.82677,
-         "version" : "0.28"
+         "start" : 1798844012.51019,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346126.13311,
+         "finish" : 1798844012.91524,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/20-construct.t",
-         "start" : 1798346126.11251,
-         "version" : "0.28"
+         "start" : 1798844012.8882,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346126.55562,
+         "finish" : 1798844013.50877,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/30-basics.t",
-         "start" : 1798346126.54583,
-         "version" : "0.28"
+         "start" : 1798844013.49324,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346127.07517,
+         "finish" : 1798844014.17859,
+         "name" : "Object-Configure",
+         "perl" : "5.40.5",
+         "run" : "t/broken_config.t",
+         "start" : 1798844014.08669,
+         "version" : "0.29"
+      },
+      {
+         "OS" : "linux",
+         "abstract" : "Runtime Configuration for an Object",
+         "dir" : "/home/runner/work/Object-Configure/Object-Configure",
+         "finish" : 1798844014.91154,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/cgi_security.t",
-         "start" : 1798346126.96397,
-         "version" : "0.28"
+         "start" : 1798844014.75487,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346127.54889,
+         "finish" : 1798844015.56891,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/coderef.t",
-         "start" : 1798346127.5207,
-         "version" : "0.28"
+         "start" : 1798844015.52919,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346127.99256,
+         "finish" : 1798844016.17974,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/complex.t",
-         "start" : 1798346127.97276,
-         "version" : "0.28"
+         "start" : 1798844016.15202,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346128.53384,
+         "finish" : 1798844016.87227,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/data-flow.t",
-         "start" : 1798346128.41293,
-         "version" : "0.28"
+         "start" : 1798844016.75232,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346129.87219,
+         "finish" : 1798844018.45018,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/domain.t",
-         "start" : 1798346128.98528,
-         "version" : "0.28"
+         "start" : 1798844017.49914,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346131.09739,
+         "finish" : 1798844020.00874,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/edge_cases.t",
-         "start" : 1798346130.36479,
-         "version" : "0.28"
+         "start" : 1798844019.15581,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346131.74575,
+         "finish" : 1798844020.91017,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/env.t",
-         "start" : 1798346131.72559,
-         "version" : "0.28"
+         "start" : 1798844020.88449,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346132.08198,
+         "finish" : 1798844021.33986,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/eof.t",
-         "start" : 1798346132.08174,
-         "version" : "0.28"
+         "start" : 1798844021.33956,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346132.26504,
+         "finish" : 1798844021.58301,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/eol.t",
-         "start" : 1798346132.2648,
-         "version" : "0.28"
+         "start" : 1798844021.5827,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346133.06896,
+         "finish" : 1798844022.53061,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/extended_tests.t",
-         "start" : 1798346132.45761,
-         "version" : "0.28"
+         "start" : 1798844021.84203,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346143.14153,
+         "finish" : 1798844032.89873,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/function.t",
-         "start" : 1798346133.5834,
-         "version" : "0.28"
+         "start" : 1798844023.24013,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346143.89978,
+         "finish" : 1798844033.95823,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/inheritance.t",
-         "start" : 1798346143.85417,
-         "version" : "0.28"
+         "start" : 1798844033.88913,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346144.41106,
+         "finish" : 1798844034.64711,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/instantiate.t",
-         "start" : 1798346144.33561,
-         "version" : "0.28"
+         "start" : 1798844034.5514,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346168.17436,
+         "finish" : 1798844063.99564,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/integration.t",
-         "start" : 1798346144.85351,
-         "version" : "0.28"
+         "start" : 1798844035.23556,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346145.70874,
+         "finish" : 1798844036.22795,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346145.63449,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844036.13294,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346146.15093,
+         "finish" : 1798844036.81207,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346146.06783,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844036.70498,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346146.58823,
+         "finish" : 1798844037.39371,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346146.51492,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844037.3,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346147.03248,
+         "finish" : 1798844037.98825,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346146.95044,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844037.88174,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346147.42766,
+         "finish" : 1798844038.51,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346147.39662,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844038.46967,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346147.82844,
+         "finish" : 1798844039.06205,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346147.78846,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844039.00615,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346148.21726,
+         "finish" : 1798844039.58694,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346148.18694,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844039.54674,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346148.60918,
+         "finish" : 1798844040.11657,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346148.56935,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844040.06453,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346149.04226,
+         "finish" : 1798844040.6913,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346148.97254,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844040.60022,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346149.46788,
+         "finish" : 1798844041.26423,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346149.3997,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844041.17456,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346149.89703,
+         "finish" : 1798844041.83392,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346149.82662,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844041.74424,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346150.3263,
+         "finish" : 1798844042.40398,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346150.2589,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844042.31522,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346150.71278,
+         "finish" : 1798844042.92509,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346150.68585,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844042.88777,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346151.09165,
+         "finish" : 1798844043.44168,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346151.06536,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844043.40704,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346151.46936,
+         "finish" : 1798844043.95589,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346151.44281,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844043.92118,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346151.85122,
+         "finish" : 1798844044.46711,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346151.82581,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844044.43324,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346152.27751,
+         "finish" : 1798844045.04413,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346152.20652,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844044.94843,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346152.7097,
+         "finish" : 1798844045.6313,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346152.63566,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844045.53354,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346153.13953,
+         "finish" : 1798844046.22009,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346153.06909,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844046.12482,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346153.56829,
+         "finish" : 1798844046.81408,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346153.49644,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844046.71662,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346153.9593,
+         "finish" : 1798844047.34738,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346153.92843,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844047.3072,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346154.3717,
+         "finish" : 1798844047.86955,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346154.34219,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844047.82995,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346154.75411,
+         "finish" : 1798844048.39028,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346154.72526,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844048.35131,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346155.13627,
+         "finish" : 1798844048.91791,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346155.10745,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844048.87827,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346155.55523,
+         "finish" : 1798844049.50618,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346155.48808,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844049.414,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346155.9827,
+         "finish" : 1798844050.09442,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346155.91273,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844050.00404,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346156.4092,
+         "finish" : 1798844050.68379,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346156.34312,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844050.5951,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346156.83031,
+         "finish" : 1798844051.25855,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346156.76466,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844051.16995,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346157.2088,
+         "finish" : 1798844051.7827,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346157.18385,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844051.74923,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346157.59143,
+         "finish" : 1798844052.29894,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346157.56697,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844052.26646,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346157.96676,
+         "finish" : 1798844052.81491,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346157.94257,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844052.78219,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346158.34214,
+         "finish" : 1798844053.33226,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/b8TOmosTxi/matrix-child.pl",
-         "start" : 1798346158.31837,
-         "version" : "0.28"
+         "run" : "/tmp/KHF4LOZHy5/matrix-child.pl",
+         "start" : 1798844053.29812,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346160.60233,
+         "finish" : 1798844055.75657,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/KHHW7rUso8/first-time.pl",
-         "start" : 1798346160.4808,
-         "version" : "0.28"
+         "run" : "/tmp/nDTJVjut9X/first-time.pl",
+         "start" : 1798844055.62917,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346160.99188,
+         "finish" : 1798844056.28715,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/jaksrVt52A/teardown-child.pl",
-         "start" : 1798346160.99131,
-         "version" : "0.28"
+         "run" : "/tmp/_HAAN8FO1c/teardown-child.pl",
+         "start" : 1798844056.28656,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346161.3407,
+         "finish" : 1798844056.76024,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/jaksrVt52A/teardown-child.pl",
-         "start" : 1798346161.34012,
-         "version" : "0.28"
+         "run" : "/tmp/_HAAN8FO1c/teardown-child.pl",
+         "start" : 1798844056.75966,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346163.83231,
+         "finish" : 1798844059.38675,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/qjPSrzBX9j/order-child.pl",
-         "start" : 1798346161.72302,
-         "version" : "0.28"
+         "run" : "/tmp/jFui8nqz9V/order-child.pl",
+         "start" : 1798844057.27498,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346166.79609,
+         "finish" : 1798844062.47359,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/qjPSrzBX9j/order-child.pl",
-         "start" : 1798346164.18918,
-         "version" : "0.28"
+         "run" : "/tmp/jFui8nqz9V/order-child.pl",
+         "start" : 1798844059.86514,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346168.78475,
+         "finish" : 1798844064.85398,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/locales.t",
-         "start" : 1798346168.76327,
-         "version" : "0.28"
+         "start" : 1798844064.82706,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346169.35679,
+         "finish" : 1798844065.60722,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/logic.t",
-         "start" : 1798346169.19884,
-         "version" : "0.28"
+         "start" : 1798844065.41915,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346169.68727,
+         "finish" : 1798844066.07263,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/manifest.t",
-         "start" : 1798346169.68701,
-         "version" : "0.28"
+         "start" : 1798844066.07233,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346172.55977,
+         "finish" : 1798844069.08827,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/mutant_killer.t",
-         "start" : 1798346169.9795,
-         "version" : "0.28"
+         "start" : 1798844066.47238,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346173.31239,
+         "finish" : 1798844070.03987,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/path.t",
-         "start" : 1798346173.02787,
-         "version" : "0.28"
+         "start" : 1798844069.70776,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346173.71756,
+         "finish" : 1798844070.59449,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/pod-cm.t",
-         "start" : 1798346173.7173,
-         "version" : "0.28"
+         "start" : 1798844070.59427,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346173.90256,
+         "finish" : 1798844070.82875,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/pod-synopsis.t",
-         "start" : 1798346173.90232,
-         "version" : "0.28"
+         "start" : 1798844070.82857,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346174.08659,
+         "finish" : 1798844071.06397,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/pod.t",
-         "start" : 1798346174.08633,
-         "version" : "0.28"
+         "start" : 1798844071.0637,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346174.27068,
+         "finish" : 1798844071.30159,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/prereq.t",
-         "start" : 1798346174.27043,
-         "version" : "0.28"
+         "start" : 1798844071.30134,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346177.54778,
+         "finish" : 1798844074.6604,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/reload.t",
-         "start" : 1798346174.56393,
-         "version" : "0.28"
+         "start" : 1798844071.68372,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346178.01719,
+         "finish" : 1798844075.29426,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/simple.t",
-         "start" : 1798346177.99587,
-         "version" : "0.28"
+         "start" : 1798844075.26473,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346178.32456,
+         "finish" : 1798844075.72061,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/strict.t",
-         "start" : 1798346178.32432,
-         "version" : "0.28"
+         "start" : 1798844075.72031,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346178.99029,
+         "finish" : 1798844076.51572,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/transaction.t",
-         "start" : 1798346178.61704,
-         "version" : "0.28"
+         "start" : 1798844076.11377,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346187.57369,
+         "finish" : 1798844085.47924,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/transition.t",
-         "start" : 1798346179.44724,
-         "version" : "0.28"
+         "start" : 1798844077.13808,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346187.17519,
+         "finish" : 1798844085.00052,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
-         "run" : "/tmp/1e2ngYf2qm/end.pl",
-         "start" : 1798346187.07218,
-         "version" : "0.28"
+         "run" : "/tmp/4gev6qD50k/end.pl",
+         "start" : 1798844084.8973,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346188.67711,
+         "finish" : 1798844086.88122,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/unit.t",
-         "start" : 1798346188.07393,
-         "version" : "0.28"
+         "start" : 1798844086.19362,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346189.26442,
+         "finish" : 1798844087.71141,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/universal.t",
-         "start" : 1798346189.23591,
-         "version" : "0.28"
+         "start" : 1798844087.67004,
+         "version" : "0.29"
       },
       {
          "OS" : "linux",
          "abstract" : "Runtime Configuration for an Object",
          "dir" : "/home/runner/work/Object-Configure/Object-Configure",
-         "finish" : 1798346189.57571,
+         "finish" : 1798844088.14544,
          "name" : "Object-Configure",
          "perl" : "5.40.5",
          "run" : "t/version.t",
-         "start" : 1798346189.57545,
-         "version" : "0.28"
+         "start" : 1798844088.14519,
+         "version" : "0.29"
       }
    ],
    "summary" : {
-      "/tmp/1e2ngYf2qm/end.pl" : {},
-      "/tmp/KHHW7rUso8/first-time.pl" : {},
-      "/tmp/b8TOmosTxi/matrix-child.pl" : {},
-      "/tmp/jaksrVt52A/teardown-child.pl" : {},
-      "/tmp/qjPSrzBX9j/order-child.pl" : {},
+      "/tmp/4gev6qD50k/end.pl" : {},
+      "/tmp/KHF4LOZHy5/matrix-child.pl" : {},
+      "/tmp/_HAAN8FO1c/teardown-child.pl" : {},
+      "/tmp/jFui8nqz9V/order-child.pl" : {},
+      "/tmp/nDTJVjut9X/first-time.pl" : {},
       "Total" : {
          "branch" : {
-            "covered" : 227,
-            "error" : 21,
-            "percentage" : 91.5322580645161,
-            "total" : 248,
+            "covered" : 247,
+            "error" : 23,
+            "percentage" : 91.4814814814815,
+            "total" : 270,
             "uncoverable" : 0
          },
          "condition" : {
-            "covered" : 141,
-            "error" : 28,
-            "percentage" : 83.4319526627219,
-            "total" : 169,
+            "covered" : 145,
+            "error" : 30,
+            "percentage" : 82.8571428571429,
+            "total" : 175,
             "uncoverable" : 0
          },
          "statement" : {
-            "covered" : 481,
+            "covered" : 519,
             "error" : 20,
-            "percentage" : 96.0079840319361,
-            "total" : 501
+            "percentage" : 96.2894248608534,
+            "total" : 539
          },
          "subroutine" : {
-            "covered" : 61,
+            "covered" : 62,
             "error" : 1,
-            "percentage" : 98.3870967741936,
-            "total" : 62
+            "percentage" : 98.4126984126984,
+            "total" : 63
          },
          "total" : {
-            "covered" : 910,
-            "error" : 70,
-            "percentage" : 92.8571428571429,
-            "total" : 980,
+            "covered" : 973,
+            "error" : 74,
+            "percentage" : 92.9321872015282,
+            "total" : 1047,
             "uncoverable" : 0
          }
       },
       "blib/lib/Object/Configure.pm" : {
          "branch" : {
-            "covered" : 227,
-            "error" : 21,
-            "percentage" : 91.5322580645161,
-            "total" : 248,
+            "covered" : 247,
+            "error" : 23,
+            "percentage" : 91.4814814814815,
+            "total" : 270,
             "uncoverable" : 0
          },
          "condition" : {
-            "covered" : 141,
-            "error" : 28,
-            "percentage" : 83.4319526627219,
-            "total" : 169,
+            "covered" : 145,
+            "error" : 30,
+            "percentage" : 82.8571428571429,
+            "total" : 175,
             "uncoverable" : 0
          },
          "statement" : {
-            "covered" : 481,
+            "covered" : 519,
             "error" : 20,
-            "percentage" : 96.0079840319361,
-            "total" : 501
+            "percentage" : 96.2894248608534,
+            "total" : 539
          },
          "subroutine" : {
-            "covered" : 61,
+            "covered" : 62,
             "error" : 1,
-            "percentage" : 98.3870967741936,
-            "total" : 62
+            "percentage" : 98.4126984126984,
+            "total" : 63
          },
          "total" : {
-            "covered" : 910,
-            "error" : 70,
-            "percentage" : 92.8571428571429,
-            "total" : 980,
+            "covered" : 973,
+            "error" : 74,
+            "percentage" : 92.9321872015282,
+            "total" : 1047,
             "uncoverable" : 0
          }
       }
